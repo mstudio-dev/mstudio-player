@@ -1,0 +1,44 @@
+# MSTUDiO-Player
+
+Web-App zum Abspielen und Üben von MIDI- und Audiodateien. Läuft im Browser auf Laptop, Tablet und Handy, lässt sich als App installieren und funktioniert danach ohne Internet. Die Dateien bleiben auf dem jeweiligen Gerät (IndexedDB), nichts wird hochgeladen.
+
+## Starten
+
+    ./start.sh        # dann http://localhost:8123 öffnen
+
+Für andere Geräte (Mitmusiker, iPad) muss die App per HTTPS auf einem Webspace liegen, sonst gehen Installation und Offline-Betrieb nicht. Hochladen mit `./deploy.sh` (Probelauf) bzw. `./deploy.sh --live`: erzeugt `mappe/mappe.json` und `uebung/index.html` und schiebt App, Probentitel (`mappe/`) und Übungs-MP3s (`uebung/`) per rsync auf den Webspace aus `deploy.env` (Vorlage `deploy.env.beispiel`). Alles liegt hinter HTTP-Basic-Auth (`server/htaccess`, Benutzer `band`, Passwort-Hash in `.htpasswd`; das Klartext-Passwort steht nicht im Projekt). `mappe/`, `uebung/` und `.htpasswd` sind nicht im Git-Repo: `mappe/` bekommt die Probentitel aus `midi-vsti/` plus Texte aus `texte/` des Band-Repos, `uebung/` die gerenderten MP3s. Fehlen sie, bricht `deploy.sh` ab.
+
+## Was sie kann
+
+- MIDI (`.mid .midi .kar .rmi`) und Audio (`.mp3 .wav .m4a .aac .ogg .opus .flac .aif`)
+- **Alles klingt in General MIDI**, mit eigenen Klängen (GeneralUser GS, 8 MB). Kein Keyboard nötig.
+  - Yamaha-Dateien (Tyros, Genos, PSR): Sonderklänge werden über `js/yamaha.js` auf GM umgesetzt, MegaVoice-Geräusche weggefiltert, XG-Zusatz-Drumnoten auf GM gelegt
+  - Roland-GS-Dateien behalten ihre Klangvarianten und GS-Einstellungen
+  - Die Liste zeigt die Herkunft: `MIDI GM`, `MIDI GS`, `MIDI Yamaha`
+- Mitlaufender Liedtext aus der MIDI-Datei, Songteile als Sprungmarken, eigener Text/Spickzettel je Titel
+- Üben: Tempo 50–130 % (Audio ohne Tonhöhenänderung), Tonhöhe ±12 Halbtöne (nur MIDI), Schleife A–B
+- Instrumente (nur MIDI): Stumm, Solo, Lautstärke und Klang je Kanal, „Nur Bass + Schlagzeug“
+- Einstellungen werden je Titel gespeichert. Gleicher Dateiname mit neuem Inhalt → neue Fassung, Einstellungen bleiben
+- Tasten: Leertaste Start/Pause, Pfeil links/rechts 5 Sekunden
+
+## Aufbau
+
+    index.html, app.css    Oberfläche
+    js/app.js              Bedienung
+    js/player.js           Wiedergabe (MIDI über den Synthesizer, Audio über <audio>)
+    js/midi.js             MIDI lesen, auf GM bringen, Liedtext und Songteile auslesen
+    js/yamaha.js           erzeugt: Yamaha-Voice -> GM-Programm
+    js/store.js            Speicher im Browser
+    sw.js                  Offline-Betrieb
+    vendor/                spessasynth (Apache-2.0), GeneralUser GS (frei nutzbar), Lizenzen liegen bei
+    werkzeuge/             yamaha_tabelle.py
+
+`js/yamaha.js` neu erzeugen, wenn die Zuordnung im Zechpreller- oder Schlagerparty-Repo wächst:
+
+    python3 werkzeuge/yamaha_tabelle.py ~/Musikprojekte/schlagerparty/tabellen/EVS_Mapping_Voices.csv
+
+Bei Änderungen in `vendor/` die Versionsnummer `VENDOR` in `sw.js` hochzählen. App-Dateien kommen ohne Versionswechsel an (zuerst Netz).
+
+## Noch nicht drin
+
+MIDI-Ausgang an ein echtes Gerät (EVS), Fußschalter, mehrere Setlists, Weitergabe einer fertigen Mappe an Mitmusiker.

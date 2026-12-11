@@ -1,0 +1,19 @@
+# Nur für die Band: Passwortschutz, keine Suchmaschinen (urheberrechtlich geschützte Titel)
+AuthType Basic
+AuthName "Schlagerparty"
+AuthUserFile @DEST@/.htpasswd
+Require valid-user
+
+<Files ".ht*">
+  Require all denied
+</Files>
+
+AddType application/manifest+json .webmanifest
+AddType audio/midi .mid
+
+<IfModule mod_headers.c>
+  Header set X-Robots-Tag "noindex, nofollow"
+  <FilesMatch "\.(html|js|css|json|webmanifest)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+</IfModule>

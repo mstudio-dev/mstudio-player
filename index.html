@@ -1,0 +1,136 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14201c">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black">
+  <meta name="apple-mobile-web-app-title" content="MSTUDiO">
+  <title>MSTUDiO-Player</title>
+  <link rel="manifest" href="manifest.webmanifest" crossorigin="use-credentials">
+  <link rel="icon" type="image/svg+xml" href="icons/icon.svg">
+  <link rel="icon" href="favicon.ico" sizes="48x48">
+  <link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+  <link rel="stylesheet" href="app.css">
+</head>
+<body data-ansicht="titel">
+
+<main>
+  <section id="p-titel" aria-labelledby="h-titel">
+    <div class="kopf">
+      <h1 id="h-titel" class="marke"><img src="icons/logo-mstudio.png" alt="MSTUDiO" width="500" height="117"> <span>Player</span></h1>
+      <div class="knoepfe">
+        <button type="button" class="haupt" id="b-mappe" hidden></button>
+        <button type="button" class="haupt" id="b-dateien">Dateien auswählen</button>
+        <button type="button" id="b-ordnen" aria-pressed="false" hidden>Liste bearbeiten</button>
+      </div>
+      <input type="file" id="dateien" multiple hidden>
+    </div>
+    <p id="leer" hidden>Noch keine Titel. Wähle MIDI- oder Audiodateien aus oder zieh sie in dieses Fenster. Sie bleiben auf diesem Gerät. Textdateien (.txt) mit gleichem Namen werden zum Liedtext des Titels.</p>
+    <ol id="liste"></ol>
+  </section>
+
+  <section id="p-text" aria-labelledby="h-text">
+    <div class="kopf">
+      <h2 id="h-text">Text</h2>
+      <div class="knoepfe"><button type="button" id="b-text" disabled>Text bearbeiten</button></div>
+    </div>
+    <nav id="marken" aria-label="Songteile" hidden></nav>
+    <div id="text" tabindex="0" role="region" aria-label="Liedtext"></div>
+  </section>
+
+  <section id="p-ueben" aria-labelledby="h-ueben">
+    <div class="kopf">
+      <h2 id="h-ueben">Üben</h2>
+      <div class="knoepfe"><button type="button" id="b-reset" disabled>Alles zurücksetzen</button></div>
+    </div>
+    <p class="hinweis" id="ueben-leer">Wähle zuerst einen Titel aus.</p>
+    <div id="ueben-inhalt" hidden>
+      <div class="feld">
+        <label for="tempo">Tempo</label>
+        <input type="range" id="tempo" min="50" max="130" step="1">
+        <output id="o-tempo" for="tempo"></output>
+      </div>
+      <div class="feld" id="feld-tonart">
+        <label for="tonart">Tonhöhe</label>
+        <input type="range" id="tonart" min="-12" max="12" step="1">
+        <output id="o-tonart" for="tonart"></output>
+      </div>
+      <div class="feld" id="feld-schleife">
+        <span id="l-schleife">Schleife</span>
+        <div class="knoepfe" role="group" aria-labelledby="l-schleife">
+          <button type="button" id="b-a">Anfang setzen</button>
+          <button type="button" id="b-b">Ende setzen</button>
+          <button type="button" id="b-ab" disabled>Schleife löschen</button>
+        </div>
+        <output id="o-schleife"></output>
+      </div>
+      <p class="hinweis" id="audio-hinweis" hidden>Bei Audiodateien sind die Instrumente fest zusammengemischt. Tonhöhe und einzelne Instrumente lassen sich deshalb nur bei MIDI-Dateien ändern.</p>
+      <div id="mischpult" hidden>
+        <div class="kopf klein">
+          <h3>Instrumente</h3>
+          <div class="knoepfe">
+            <button type="button" id="b-alle">Alle an</button>
+            <button type="button" id="b-rhythmus">Nur Bass + Schlagzeug</button>
+          </div>
+        </div>
+        <ul id="kanaele"></ul>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer>
+  <div id="transport" role="group" aria-label="Wiedergabe">
+    <div class="zeile-titel"><strong id="t-name">Kein Titel gewählt</strong><span id="t-status" role="status"></span></div>
+    <div class="zeile-zeit">
+      <span id="t-zeit">0:00</span>
+      <div class="balken">
+        <span id="ab" hidden></span>
+        <input type="range" id="pos" min="0" max="1" step="0.1" value="0" aria-label="Position im Titel" disabled>
+      </div>
+      <span id="t-rest">0:00</span>
+    </div>
+    <div class="zeile-knoepfe">
+      <button type="button" id="b-zurueck" class="i-zurueck" aria-label="Vorheriger Titel" disabled></button>
+      <button type="button" id="b-stopp" class="i-stopp" aria-label="Stopp, zurück zum Anfang" disabled></button>
+      <button type="button" id="b-play" class="i-play" aria-label="Abspielen" disabled></button>
+      <button type="button" id="b-vor" class="i-vor" aria-label="Nächster Titel" disabled></button>
+      <label class="laut"><span>Lautstärke</span><input type="range" id="laut" min="0" max="100" value="100"></label>
+      <label class="weiter"><input type="checkbox" id="weiter"> Danach weiterspielen</label>
+    </div>
+  </div>
+  <nav id="reiter" aria-label="Ansicht">
+    <button type="button" data-zu="titel">Titel</button>
+    <button type="button" data-zu="text">Text</button>
+    <button type="button" data-zu="ueben">Üben</button>
+  </nav>
+</footer>
+
+<dialog id="d-text" aria-labelledby="dt-h">
+  <form method="dialog">
+    <h2 id="dt-h">Text bearbeiten</h2>
+    <p class="hinweis">Leer lassen, um den mitlaufenden Text aus der MIDI-Datei zu zeigen (falls vorhanden).</p>
+    <label for="dt-feld">Text oder Spickzettel</label>
+    <textarea id="dt-feld" rows="14"></textarea>
+    <div class="knoepfe"><button value="ok" class="haupt">Speichern</button><button value="nein" formnovalidate>Abbrechen</button></div>
+  </form>
+</dialog>
+
+<dialog id="d-name" aria-labelledby="dn-h">
+  <form method="dialog">
+    <h2 id="dn-h">Titel umbenennen</h2>
+    <label for="dn-feld">Name</label>
+    <input type="text" id="dn-feld" required autocomplete="off">
+    <div class="knoepfe"><button value="ok" class="haupt">Speichern</button><button value="nein" formnovalidate>Abbrechen</button></div>
+  </form>
+</dialog>
+
+<div id="meldung" role="alert"></div>
+<div id="ablegen" aria-hidden="true">Dateien hier ablegen</div>
+
+<script type="module" src="js/app.js"></script>
+</body>
+</html>

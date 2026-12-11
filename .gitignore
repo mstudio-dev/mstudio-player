@@ -1,0 +1,14 @@
+# Zugangsdaten (Passwort-Hash nur lokal und auf dem Server)
+.htpasswd
+
+# Inhalte der Band: kommen aus dem Schlagerparty-Repo, urheberrechtlich geschützt
+uebung/
+mappe/
+
+# Allgemein
+.DS_Store
+node_modules/
+
+# Serverzugang
+deploy.env
+.htaccess.tmp
