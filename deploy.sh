@@ -13,7 +13,7 @@ source deploy.env
 [[ -f .htpasswd ]] || { echo "Fehlt: .htpasswd (Zugang für die Band, siehe Kopf dieses Skripts)"; exit 1; }
 # mappe/ und uebung/ sind nicht im Git-Repo; leer hochladen würde sie auf dem Server löschen (--delete)
 for d in mappe uebung; do
-  ls "$d" 2>/dev/null | grep -qiE '\.(mid|midi|kar|mp3)$' || { echo "Fehlt oder leer: $d/ (Inhalte aus dem Band-Repo, siehe README)"; exit 1; }
+  ls "$d" 2>/dev/null | grep -qiE '\.(mid|midi|kar|mp3)$' || { echo "Fehlt oder leer: $d/ (Inhalte aus dem Schlagerparty-Repo, siehe README)"; exit 1; }
 done
 
 # mappe/mappe.json: alle Titel und Texte im Ordner, Titel in Dateinamen-Reihenfolge

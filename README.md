@@ -6,7 +6,7 @@ Web-App zum Abspielen und Üben von MIDI- und Audiodateien. Läuft im Browser au
 
     ./start.sh        # dann http://localhost:8123 öffnen
 
-Für andere Geräte (Mitmusiker, iPad) muss die App per HTTPS auf einem Webspace liegen, sonst gehen Installation und Offline-Betrieb nicht. Hochladen mit `./deploy.sh` (Probelauf) bzw. `./deploy.sh --live`: erzeugt `mappe/mappe.json` und `uebung/index.html` und schiebt App, Probentitel (`mappe/`) und Übungs-MP3s (`uebung/`) per rsync auf den Webspace aus `deploy.env` (Vorlage `deploy.env.beispiel`). Alles liegt hinter HTTP-Basic-Auth (`server/htaccess`, Benutzer `band`, Passwort-Hash in `.htpasswd`; das Klartext-Passwort steht nicht im Projekt). `mappe/`, `uebung/` und `.htpasswd` sind nicht im Git-Repo: `mappe/` bekommt die Probentitel aus `midi-vsti/` plus Texte aus `texte/` des Band-Repos, `uebung/` die gerenderten MP3s. Fehlen sie, bricht `deploy.sh` ab.
+Für andere Geräte (Mitmusiker, iPad) muss die App per HTTPS auf einem Webspace liegen, sonst gehen Installation und Offline-Betrieb nicht. Hochladen mit `./deploy.sh` (Probelauf) bzw. `./deploy.sh --live`: erzeugt `mappe/mappe.json` und `uebung/index.html` und schiebt App, Probentitel (`mappe/`) und Übungs-MP3s (`uebung/`) per rsync auf den Webspace aus `deploy.env` (Vorlage `deploy.env.beispiel`). Alles liegt hinter HTTP-Basic-Auth (`server/htaccess`, Benutzer `band`, Passwort-Hash in `.htpasswd`; das Klartext-Passwort steht nicht im Projekt). `mappe/`, `uebung/` und `.htpasswd` sind nicht im Git-Repo: `mappe/` bekommt die Probentitel aus `midi-vsti/` plus Texte aus `texte/` des Schlagerparty-Repos, `uebung/` die gerenderten MP3s. Fehlen sie, bricht `deploy.sh` ab.
 
 ## Was sie kann
 
