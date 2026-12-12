@@ -70,7 +70,8 @@ const gleich = (a, b) => {
 const schluessel = (s) => s.replace(/\.[^.]+$/, '').replace(/^\d+[\s._-]+/, '').toLowerCase()
   .replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]/g, '');
 
-async function nimmAuf(dateien) {
+/** mappe: { dateien, namen } aus mappe/mappe.json – dann ohne Rückfrage ersetzen, Namen und Reihenfolge übernehmen */
+async function nimmAuf(dateien, mappe = null) {
   let neu = 0, ersetzt = 0, texte = 0;
   const nein = [];
   const textDateien = dateien.filter((f) => /\.txt$/i.test(f.name));
@@ -82,8 +83,8 @@ async function nimmAuf(dateien) {
       const herkunft = art === 'midi' ? leseMidi(daten).herkunft : undefined; // wirft bei kaputten Dateien
       const da = titel.find((t) => t.datei === f.name);
       if (da) {
-        if (gleich(await store.ladeDatei(da.id), daten)) { nein.push(`${f.name}: ist schon in der Liste`); continue; }
-        if (confirm(`„${f.name}“ gibt es schon, der Inhalt ist aber anders.\n\nOK: neue Fassung übernehmen, Einstellungen behalten\nAbbrechen: alte Fassung behalten`)) {
+        if (gleich(await store.ladeDatei(da.id), daten)) { if (!mappe) nein.push(`${f.name}: ist schon in der Liste`); continue; }
+        if (mappe || confirm(`„${f.name}“ gibt es schon, der Inhalt ist aber anders.\n\nOK: neue Fassung übernehmen, Einstellungen behalten\nAbbrechen: alte Fassung behalten`)) {
           da.typ = f.type;
           da.herkunft = herkunft;
           await store.speichereMitDatei(da, daten);
@@ -94,7 +95,7 @@ async function nimmAuf(dateien) {
       }
       const t = {
         id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, datei: f.name, art, typ: f.type, herkunft,
-        name: f.name.replace(/\.[^.]+$/, '').replace(/_/g, ' '),
+        name: standardName(f.name),
         platz: (titel.at(-1)?.platz ?? -1) + 1, text: '', ...grundeinstellung(),
       };
       await store.speichereMitDatei(t, daten);
@@ -114,16 +115,33 @@ async function nimmAuf(dateien) {
     texte++;
     if (passend.includes(akt)) zeigeText();
   }
+  if (mappe) await ordneNachMappe(mappe);
   zeigeListe();
   if (!akt && titel.length) waehle(titel[0]);
   const teile = [];
   if (neu) teile.push(neu === 1 ? '1 Titel hinzugefügt' : `${neu} Titel hinzugefügt`);
-  if (ersetzt) teile.push(ersetzt === 1 ? '1 Titel ersetzt' : `${ersetzt} Titel ersetzt`);
-  if (texte) teile.push(texte === 1 ? '1 Text übernommen' : `${texte} Texte übernommen`);
+  const wort = mappe ? 'aktualisiert' : 'ersetzt';
+  if (ersetzt) teile.push(`${ersetzt} Titel ${wort}`);
+  if (texte && !(mappe && !neu && !ersetzt)) teile.push(texte === 1 ? '1 Text übernommen' : `${texte} Texte übernommen`);
+  if (mappe && !neu && !ersetzt && !nein.length) teile.push('Alles schon auf dem neuesten Stand');
   teile.push(...nein.slice(0, 4));
   if (nein.length > 4) teile.push(`… und ${nein.length - 4} weitere`);
   if (teile.length) melde(teile.join('\n'));
   if (neu) navigator.storage?.persist?.().catch(() => {});
+}
+
+const standardName = (datei) => datei.replace(/\.[^.]+$/, '').replace(/_/g, ' ');
+
+/** Titel aus der Mappe: schöne Namen (sofern nicht selbst umbenannt) und Reihenfolge der Setlist, eigene Titel dahinter */
+async function ordneNachMappe(mappe) {
+  const reihe = mappe.dateien.filter((d) => !/\.txt$/i.test(d));
+  for (const t of titel) {
+    const name = mappe.namen?.[t.datei];
+    if (name && reihe.includes(t.datei) && t.name === standardName(t.datei)) t.name = name;
+  }
+  const platz = (t) => { const i = reihe.indexOf(t.datei); return i < 0 ? reihe.length + t.platz : i; };
+  titel.sort((a, b) => platz(a) - platz(b));
+  for (const [i, t] of titel.entries()) { t.platz = i; await store.speichere(t); }
 }
 
 const grundeinstellung = () => ({ tempo: 100, tonart: 0, stumm: [], solo: [], laut: {}, klang: {} });
@@ -139,7 +157,7 @@ function zeigeListe() {
   $('liste').replaceChildren(...titel.map((t, i) => {
     const b = el('button', { type: 'button', className: 'titel', onclick: () => waehle(t).then(() => player.play()).then(nachStart).catch(fehler) },
       el('span', { textContent: t.name }), el('small', { textContent: t.art === 'midi' ? `MIDI ${t.herkunft ?? ''}`.trim() : 'Audio',
-        title: { GM: 'reines General MIDI', GS: 'Roland GS: passt am besten zu den eingebauten Klängen', Yamaha: 'Yamaha: Klänge werden auf GM umgesetzt' }[t.herkunft] ?? '' }));
+        title: { GM: 'reines General MIDI', GS: 'Roland GS: passt am besten zu den eingebauten Klängen', Yamaha: 'Yamaha: Klänge werden auf GM umgesetzt', EVS: 'EVS-Mischung: Klänge werden auf GM umgesetzt' }[t.herkunft] ?? '' }));
     b.setAttribute('aria-current', String(t === akt));
     const li = el('li', {}, b);
     if (ordnen) {
@@ -527,7 +545,7 @@ async function pruefeMappe() {
           if (!a.ok) throw new Error(`${d} konnte nicht geladen werden.`);
           return new File([await a.blob()], d);
         }));
-        await nimmAuf(dateien);
+        await nimmAuf(dateien, mappe);
       } catch (e) { fehler(e); }
       b.textContent = alt;
       b.disabled = false;

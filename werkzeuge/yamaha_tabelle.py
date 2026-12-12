@@ -1,7 +1,12 @@
 #!/usr/bin/env python3
-"""Erzeugt js/yamaha.js aus EVS_Mapping_Voices.csv (Repo zechpreller-evs oder schlagerparty).
+"""Erzeugt js/yamaha.js und js/evs.js aus den Tabellen des Repos zechpreller-evs oder schlagerparty.
 
 Aufruf:  python3 werkzeuge/yamaha_tabelle.py <Pfad zu EVS_Mapping_Voices.csv>
+         (EVS_Mapping.csv und EVS_Drumkits.csv werden im selben Ordner gesucht)
+
+js/evs.js: Dateien fürs EVS (midi-evs/, hoervergleich/mfo/) adressieren EVS-Klänge direkt
+(CC0 = Bank: A 0, B 1, C 10, D 11, E 72, F 73, G 74; Programm = EVS-Nummer - 1). Die Tabelle setzt sie
+zurück auf GM: von Hand gesetzte Klänge (EVS_HAND), Umkehrung von EVS_Mapping.csv, dann EVS_Mapping_Voices.csv.
 
 Für jede Yamaha-Voice außerhalb der GM-Bank wird ein GM-Programm gesucht:
 1. Zeigt die gehörte EVS-Zuordnung auf Bank A, ist das schon ein GM-Klang (Programm 1–128).
@@ -56,6 +61,41 @@ for z in csv.DictReader(open(sys.argv[1], encoding='utf-8-sig'), delimiter=';'):
         continue
     eintrag = [gm] if grenze_fuer(z) is None else [gm, grenze_fuer(z)]
     tabelle[f"{msb}:{z['Yamaha LSB']}:{int(z['Yamaha Prog']) - 1}"] = eintrag
+
+# --- EVS -> GM -------------------------------------------------------------------------------
+BANK = {'A': 0, 'B': 1, 'C': 10, 'D': 11, 'E': 72, 'F': 73, 'G': 74}
+EVS_HAND = {  # (CC0, Programm 0-basiert): GM – Klänge, die der Nutzer im MFO von Hand wählt
+    (1, 94): 18, (10, 20): 18,                      # Orgel rock (B95 / C21, Leslie-Paar aus orgel_leslie.py)
+    (72, 13): 16, (72, 12): 16, (72, 15): 16, (72, 14): 16, (72, 21): 16, (72, 20): 16,  # B3-Paare blues/gospel/full
+    (1, 16): 16,                                    # B17 888 Fast
+    (1, 36): 33,                                    # B37 Precision (Bass in allen Titeln)
+    (72, 50): 48,                                   # E51 Symphony
+    (74, 84): 90,                                   # G85 Polysynth2
+}
+ordner = Path(sys.argv[1]).resolve().parent
+evs = {f'{a}:{b}': g for (a, b), g in EVS_HAND.items()}
+for z in csv.DictReader(open(ordner / 'EVS_Mapping.csv', encoding='utf-8-sig'), delimiter=';'):
+    if z['CC0'].isdigit() and z['EVS_PC'].isdigit() and int(z['CC0']):
+        evs.setdefault(f"{z['CC0']}:{z['EVS_PC']}", int(z['GM_PC']))
+for z in csv.DictReader(open(sys.argv[1], encoding='utf-8-sig'), delimiter=';'):
+    if not (z['EVS CC0'].isdigit() and z['EVS Prog'].isdigit()) or not int(z['EVS CC0']):
+        continue
+    gm = EVS_NAMEN.get(z['EVS Voice (Vorschlag)'])
+    gm = gm if gm is not None else gm_fuer(z)
+    if gm is not None:
+        evs.setdefault(f"{z['EVS CC0']}:{int(z['EVS Prog']) - 1}", gm)
+# Schlagzeug: EVS-Kit -> GS-Kit (0 Standard, 8 Room, 16 Power, 24 Electronic, 25 TR-808, 32 Jazz, 40 Brush, 48 Orchestra)
+KIT_NAMEN = [(r'Room', 8), (r'Rock', 16), (r'Electro|Techno|Sequential', 24), (r'Analog', 25), (r'Jazz', 32),
+             (r'Brush', 40), (r'Orchestra', 48)]
+kits = {}
+for z in csv.DictReader(open(ordner / 'EVS_Drumkits.csv', encoding='utf-8-sig'), delimiter=';'):
+    kits[int(z['EVS_PC'])] = next((k for m, k in KIT_NAMEN if re.search(m, z['Wunschkit'])), 0)
+(Path(__file__).resolve().parent.parent / 'js' / 'evs.js').write_text(
+    '// Erzeugt von werkzeuge/yamaha_tabelle.py – nicht von Hand ändern.\n'
+    '// EVS "CC0:Programm(0–127)" -> GM-Programm; EVS_KITS: EVS-Schlagzeugprogramm -> GS-Kit\n'
+    f'export const EVS = {json.dumps(evs, separators=(",", ":"))};\n'
+    f'export const EVS_KITS = {json.dumps(kits, separators=(",", ":"))};\n', encoding='utf-8')
+print(f'{len(evs)} EVS-Voices, {len(kits)} EVS-Kits -> js/evs.js')
 
 ziel = Path(__file__).resolve().parent.parent / 'js' / 'yamaha.js'
 ziel.write_text('// Erzeugt von werkzeuge/yamaha_tabelle.py – nicht von Hand ändern.\n'

@@ -1,6 +1,7 @@
 // MIDI-Dateien lesen, auf General MIDI bringen und wieder schreiben.
 
 import { YAMAHA } from './yamaha.js';
+import { EVS, EVS_KITS } from './evs.js';
 
 export const GM = ['Flügel', 'Klavier hell', 'E-Flügel', 'Honky-Tonk', 'E-Piano 1', 'E-Piano 2', 'Cembalo', 'Clavinet',
   'Celesta', 'Glockenspiel', 'Spieluhr', 'Vibraphon', 'Marimba', 'Xylophon', 'Röhrenglocken', 'Hackbrett',
@@ -108,11 +109,32 @@ export function leseMidi(buffer) {
   return midi;
 }
 
+/**
+ * Datei fürs EVS (Schlagerparty/Zechpreller-Pipeline)? Erkennbar an EVS-Bänken (CC0 10, 11, 72–74) oder an
+ * GM- und GS-Reset am Anfang zusammen mit Bank B (CC0 1). XF-Texte aus dem Yamaha-Original bleiben oft stehen,
+ * Yamaha-SysEx dagegen nicht: der schließt es aus.
+ */
+function istEVS(events) {
+  let gmReset = false, gsReset = false, bankB = false;
+  for (const e of events) {
+    if (e.sysex) {
+      if (e.d[0] === 0x43) return false;
+      if (e.d[0] === 0x7e && e.d[2] === 0x09) gmReset = true;
+      if (e.d[0] === 0x41 && e.d[2] === 0x42 && e.d[4] === 0x40 && e.d[5] === 0 && e.d[6] === 0x7f) gsReset = true;
+    } else if (e.art === 11 && e.a === 0) {
+      if ([10, 11, 72, 73, 74].includes(e.v)) return true;
+      if (e.v === 1) bankB = true;
+    }
+  }
+  return gmReset && gsReset && bankB;
+}
+
 function analysiere(m) {
   const kan = new Map(), prog = {}, msb = {}, lsb = {}, grenze = {}, spurName = {}, spurKanal = {};
   const drums = new Set([9]);
   let xg = false, gs = false, yamaha = false;
   const silben = [], texte = [], marken = [];
+  const evs = istEVS(m.events);
 
   for (const e of m.events) {
     if (e.sysex) {
@@ -139,6 +161,10 @@ function analysiere(m) {
       if (e.v >= 126) { drums.add(e.k); xg = true; }
     } else if (e.art === 11 && e.a === 32) {
       lsb[e.k] = e.v;
+    } else if (e.art === 12 && evs) {
+      // Dateien fürs EVS: CC0 ist die EVS-Bank, Programm die EVS-Nummer - 1
+      e.gm = drums.has(e.k) ? EVS_KITS[e.a] ?? 0 : (msb[e.k] ? EVS[`${msb[e.k]}:${e.a}`] ?? e.a : e.a);
+      prog[e.k] = e.gm;
     } else if (e.art === 12) {
       // Yamahas Sonderbänke (MegaVoice, S.Art …) folgen nicht GM: Klang über die Tabelle umsetzen
       if (msb[e.k] && msb[e.k] < 126 && ![1, 2, 3, 4, 5, 6, 7, 8, 9, 16, 24, 32, 40, 48, 56].includes(msb[e.k])) yamaha = true;
@@ -159,8 +185,9 @@ function analysiere(m) {
 
   m.xg = xg;
   // Roland-GS-Dateien sind für diese Klangwelt gemacht: Klangvarianten und GS-Einstellungen bleiben drin
-  m.gs = gs && !xg && !yamaha;
-  m.herkunft = m.gs ? 'GS' : yamaha || xg ? 'Yamaha' : 'GM';
+  m.gs = gs && !xg && !yamaha && !evs;
+  m.evs = evs;
+  m.herkunft = evs ? 'EVS' : m.gs ? 'GS' : yamaha || xg ? 'Yamaha' : 'GM';
   m.drums = drums;
   m.kanaele = [...kan.values()].sort((x, y) => x.k - y.k).map((c) => {
     const haupt = [...c.p].sort((x, y) => y[1] - x[1])[0][0];
@@ -246,7 +273,7 @@ export function baueGM(m, { transpose = 0, klang = {} } = {}) {
         offen.delete(key);
       }
     } else if (e.art === 12) {
-      if (drum) push(e.tick, [0xc0 | e.k, GM_KITS.has(e.a) ? e.a : 0]);
+      if (drum) push(e.tick, [0xc0 | e.k, m.evs ? e.gm : GM_KITS.has(e.a) ? e.a : 0]);
       else if (klang[e.k] === undefined) push(e.tick, [0xc0 | e.k, e.gm]);
     } else if (e.art === 11) {
       const cc = e.a;
