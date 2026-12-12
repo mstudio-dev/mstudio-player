@@ -6,7 +6,7 @@ Web-App zum Abspielen und Üben von MIDI- und Audiodateien. Läuft im Browser au
 
     ./start.sh        # dann http://localhost:8123 öffnen
 
-Für andere Geräte (Mitmusiker, iPad) muss die App per HTTPS auf einem Webspace liegen, sonst gehen Installation und Offline-Betrieb nicht. Hochladen mit `./deploy.sh` (Probelauf) bzw. `./deploy.sh --live`: erzeugt `mappe/mappe.json` und `uebung/index.html` und schiebt App, Probentitel (`mappe/`) und Übungs-MP3s (`uebung/`) per rsync auf den Webspace aus `deploy.env` (Vorlage `deploy.env.beispiel`). Alles liegt hinter HTTP-Basic-Auth (`server/htaccess`, Benutzer `band`, Passwort-Hash in `.htpasswd`; das Klartext-Passwort steht nicht im Projekt). `mappe/`, `uebung/` und `.htpasswd` sind nicht im Git-Repo: `mappe/` füllt `python3 werkzeuge/mappe_fuellen.py <Schlagerparty-Repo>`: alle Titel der `setlist.csv` aus `hoervergleich/mfo/` (sonst `midi-vsti/`), Texte aus `texte/` (mit Akkorden aus `chordpro/`, Zeiten aus `lrc/`), das Textheft `texte/Schlagerparty_Texte.pdf` (im Player als Link „Textheft (PDF)“, `deploy.sh` hängt den Dateistand als `?v=` an), Reihenfolge und Namen in `mappe/reihenfolge.json`. `uebung/` bekommt die gerenderten MP3s. Fehlen sie, bricht `deploy.sh` ab.
+Für andere Geräte (Mitmusiker, iPad) muss die App per HTTPS auf einem Webspace liegen, sonst gehen Installation und Offline-Betrieb nicht. Hochladen mit `./deploy.sh` (Probelauf) bzw. `./deploy.sh --live`: erzeugt `mappe/mappe.json` und `uebung/index.html` und schiebt App, Probentitel (`mappe/`) und Übungs-MP3s (`uebung/`) per rsync auf den Webspace aus `deploy.env` (Vorlage `deploy.env.beispiel`). Alles liegt hinter HTTP-Basic-Auth (`server/htaccess`, Benutzer `band`, Passwort-Hash in `.htpasswd`; das Klartext-Passwort steht nicht im Projekt). `mappe/`, `uebung/` und `.htpasswd` sind nicht im Git-Repo: `mappe/` füllt `python3 werkzeuge/mappe_fuellen.py <Schlagerparty-Repo>`: alle Titel der `setlist.csv` aus `hoervergleich/mfo/` (sonst `midi-vsti/`), Texte aus `texte/` (mit Akkorden aus `chordpro/`, Zeiten aus `lrc/`), das Textheft `texte/Schlagerparty_Texte.pdf` (im Player als Link „Textheft (PDF)“, `deploy.sh` hängt den Dateistand als `?v=` an), Reihenfolge und Namen in `mappe/reihenfolge.json`. `uebung/` füllt `node werkzeuge/uebung_klick.mjs [Teil des Titels …]` (einmalig `npm install`; nimmt `mappe/`): je Titel `NN Titel.mp3` für den Schlagzeuger, links das Arrangement ohne Schlagzeug (Mono), rechts ein Klick aus Tempo- und Taktart-Spur (Eins betont), Klänge wie im Player. Fehlen die MP3s, bricht `deploy.sh` ab.
 
 ## Was sie kann
 
@@ -40,7 +40,8 @@ Für andere Geräte (Mitmusiker, iPad) muss die App per HTTPS auf einem Webspace
     js/store.js            Speicher im Browser
     sw.js                  Offline-Betrieb
     vendor/                spessasynth (Apache-2.0), GeneralUser GS (frei nutzbar), Lizenzen liegen bei
-    werkzeuge/             yamaha_tabelle.py (yamaha.js + evs.js), mappe_fuellen.py
+    werkzeuge/             yamaha_tabelle.py (yamaha.js + evs.js), mappe_fuellen.py, uebung_klick.mjs (Übungs-MP3s)
+    package.json           nur für uebung_klick.mjs (spessasynth_core, lamejs)
 
 `js/yamaha.js` und `js/evs.js` neu erzeugen, wenn die Zuordnung im Zechpreller- oder Schlagerparty-Repo wächst (EVS-Klänge, die nur von Hand im MFO gewählt werden, stehen in `EVS_HAND` im Skript):
 

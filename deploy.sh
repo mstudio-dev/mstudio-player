@@ -33,22 +33,28 @@ json.dump(mappe, open('mappe/mappe.json', 'w', encoding='utf-8'), ensure_ascii=F
 print(f"mappe.json: {len(d)} Dateien" + (f", Textheft {heft[0]}" if heft else ''))
 PY
 
-# uebung/index.html: Seite mit allen MP3s zum Anhören und Herunterladen
+# uebung/index.html: Seite mit allen MP3s zum Anhören und Herunterladen (aus werkzeuge/uebung_klick.mjs: „NN Titel.mp3“)
 python3 - <<'PY'
-import html, os, urllib.parse
+import html, os, re, urllib.parse
 mp3 = sorted(f for f in os.listdir('uebung') if f.lower().endswith('.mp3'))
+def titel(f):
+    m = re.match(r'(\d+) (.*)\.mp3$', f, re.I)
+    return f'<span class="nr">{int(m[1])}</span> {html.escape(m[2])}' if m else html.escape(f[:-4])
 eintraege = '\n'.join(
-    f'<li><h2>{html.escape(f[:-4])}</h2><audio controls preload="none" src="{urllib.parse.quote(f)}"></audio>'
+    f'<li><h2>{titel(f)}</h2><audio controls preload="none" src="{urllib.parse.quote(f)}"></audio>'
     f'<a href="{urllib.parse.quote(f)}" download>Herunterladen</a></li>' for f in mp3)
 open('uebung/index.html', 'w', encoding='utf-8').write(f'''<!DOCTYPE html>
 <html lang="de"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow"><link rel="icon" href="../icons/icon.svg"><title>Schlagerparty – Übungsaufnahmen</title>
 <style>body{{font:17px/1.5 system-ui,sans-serif;background:#14201c;color:#f4efe3;margin:0 auto;max-width:640px;padding:20px}}
 h1{{font-size:1.4rem}}h2{{font-size:1.05rem;margin:0 0 6px}}ul{{list-style:none;padding:0}}li{{background:#1d2d27;border-radius:10px;padding:14px;margin-bottom:12px}}
-audio{{width:100%;display:block;margin-bottom:6px}}a{{color:#f2b33d}}p{{color:#b3c2ba}}</style></head>
+audio{{width:100%;display:block;margin-bottom:6px}}a{{color:#f2b33d}}p{{color:#b3c2ba}}.nr{{color:#f2b33d;display:inline-block;min-width:1.6em}}</style></head>
 <body><h1>Schlagerparty – Übungsaufnahmen</h1>
-<p>Bass, Schlagzeug und Begleitung, ohne Gitarren, Chor und Melodie. „ohne Schlagzeug“ zum Mitspielen am Schlagzeug.
-Zum Üben mit Tempo, Tonhöhe und Schleife: <a href="../">MSTUDiO-Player öffnen</a>.</p>
+<p>Zum Mitspielen am Schlagzeug: alle Titel der Setlist ohne Schlagzeug, mit Klick.
+<strong>Links</strong> das ganze Arrangement (Bass und Begleitung, ohne Gitarren, Chor und Melodie),
+<strong>rechts</strong> der Klick (Eins betont, zählt auch ein). So lassen sich Musik und Klick am Mischpult
+oder Kopfhörerverstärker getrennt regeln.</p>
+<p>Zum Üben mit Tempo, Tonhöhe und Schleife: <a href="../">MSTUDiO-Player öffnen</a>.</p>
 <ul>
 {eintraege}
 </ul></body></html>

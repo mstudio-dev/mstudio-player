@@ -1,0 +1,9 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Nur für die Werkzeuge (Übungs-MP3s rendern); die App selbst braucht keinen Build.",
+  "devDependencies": {
+    "@breezystack/lamejs": "^1.2.7",
+    "spessasynth_core": "^4.4.16"
+  }
+}
