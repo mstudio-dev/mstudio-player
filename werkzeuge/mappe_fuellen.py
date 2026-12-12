@@ -11,7 +11,8 @@ Reihenfolge und Anzeigenamen nach setlist.csv in mappe/reihenfolge.json (liest d
 import csv, json, shutil, sys
 from pathlib import Path
 
-UMLAUTE = {'Ueber den Wolken': 'Über den Wolken', 'Traenen luegen nicht': 'Tränen lügen nicht'}
+UMLAUTE = {'Ueber den Wolken': 'Über den Wolken', 'Traenen luegen nicht': 'Tränen lügen nicht',
+           'Rote Lippen soll man kuessen': 'Rote Lippen soll man küssen'}
 
 repo = Path(sys.argv[1])
 ziel = Path(__file__).resolve().parent.parent / 'mappe'
