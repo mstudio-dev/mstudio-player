@@ -65,15 +65,20 @@ for z in csv.DictReader(open(sys.argv[1], encoding='utf-8-sig'), delimiter=';'):
 # --- EVS -> GM -------------------------------------------------------------------------------
 BANK = {'A': 0, 'B': 1, 'C': 10, 'D': 11, 'E': 72, 'F': 73, 'G': 74}
 EVS_HAND = {  # (CC0, Programm 0-basiert): GM – Klänge, die der Nutzer im MFO von Hand wählt
-    (1, 94): 18, (10, 20): 18,                      # Orgel rock (B95 / C21, Leslie-Paar aus orgel_leslie.py)
-    (72, 13): 16, (72, 12): 16, (72, 15): 16, (72, 14): 16, (72, 21): 16, (72, 20): 16,  # B3-Paare blues/gospel/full
-    (1, 16): 16,                                    # B17 888 Fast
+    (1, 16): 16,                                    # B17 888 Fast (Orgel-Paare kommen aus orgel_leslie.py, s. u.)
     (1, 36): 33,                                    # B37 Precision (Bass in allen Titeln)
     (72, 50): 48,                                   # E51 Symphony
     (74, 84): 90,                                   # G85 Polysynth2
 }
 ordner = Path(sys.argv[1]).resolve().parent
 evs = {f'{a}:{b}': g for (a, b), g in EVS_HAND.items()}
+# Orgel-Paare (Leslie langsam/schnell) aus werkzeuge/orgel_leslie.py des Band-Repos: Rock-Orgel 18, sonst Drawbar 16
+leslie = ordner.parent / 'werkzeuge' / 'orgel_leslie.py'
+if leslie.exists():
+    block = re.search(r'PAARE\s*=\s*\{(.*?)\n\}', leslie.read_text(encoding='utf-8'), re.S)
+    for name, paar in re.findall(r'"([^"]+)":\s*\(((?:\(\d+,\s*\d+\),?\s*){2})\)', block.group(1) if block else ''):
+        for cc0, prog in re.findall(r'\((\d+),\s*(\d+)\)', paar):   # Programm dort 1-basiert
+            evs.setdefault(f'{cc0}:{int(prog) - 1}', 18 if name == 'rock' else 16)
 for z in csv.DictReader(open(ordner / 'EVS_Mapping.csv', encoding='utf-8-sig'), delimiter=';'):
     if z['CC0'].isdigit() and z['EVS_PC'].isdigit() and int(z['CC0']):
         evs.setdefault(f"{z['CC0']}:{z['EVS_PC']}", int(z['GM_PC']))
