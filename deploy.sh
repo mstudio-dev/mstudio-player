@@ -52,8 +52,9 @@ audio{{width:100%;display:block;margin-bottom:6px}}a{{color:#f2b33d}}p{{color:#b
 <body><h1>Schlagerparty – Übungsaufnahmen</h1>
 <p>Zum Mitspielen am Schlagzeug: alle Titel der Setlist ohne Schlagzeug, mit Klick.
 <strong>Links</strong> das ganze Arrangement (Bass und Begleitung, ohne Gitarren, Chor und Melodie),
-<strong>rechts</strong> der Klick (Eins betont, zählt auch ein). So lassen sich Musik und Klick am Mischpult
-oder Kopfhörerverstärker getrennt regeln.</p>
+<strong>rechts</strong> der Klick (Eins betont, zählt auch ein; bei Griechischer Wein alle Schläge gleich).
+So lassen sich Musik und Klick am Mischpult getrennt regeln, etwa Klick auf den Monitor und Musik zum Master.
+Alle Titel sind gleich laut (−22 LUFS), der Pegel muss zwischen den Titeln nicht nachgestellt werden.</p>
 <p>Zum Üben mit Tempo, Tonhöhe und Schleife: <a href="../">MSTUDiO-Player öffnen</a>.</p>
 <ul>
 {eintraege}

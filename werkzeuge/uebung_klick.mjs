@@ -8,11 +8,20 @@
 // Klänge wie im Player (GeneralUser GS, dieselbe GM-Umsetzung). Der Klick folgt Tempo- und Taktart-Spur der MIDI-Datei:
 // betonter Schlag auf der Eins, je Zählzeit der Taktart (4/4: Viertel, 6/8: Achtel). Er läuft vom Anfang bis zum
 // letzten Ton; der Vorlauf (Einzähler des gestrichenen Schlagzeugs) wird so zum Einzähler im Klick.
+//
+// Das Arrangement geht beim Schlagzeuger aufs Pult zum Master (Klick auf den Monitor): darum alle Titel auf
+// dieselbe Lautheit ZIEL_LUFS (EBU R128, links gemessen), Spitzen höchstens -1 dBFS. Lautere Titel werden
+// zurückgenommen; einer, der an der Spitzengrenze hängt, bleibt etwas leiser (wird gemeldet).
 import fs from 'fs';
 import path from 'path';
 import { BasicMIDI, SoundBankLoader, SpessaSynthProcessor, SpessaSynthSequencer } from 'spessasynth_core';
 import { Mp3Encoder } from '@breezystack/lamejs';
 import { leseMidi, baueGM } from '../js/midi.js';
+import { lufs } from './lautheit.mjs';
+
+const ZIEL_LUFS = -22; // so laut wie der leiseste Titel (Über den Wolken) an der Spitzengrenze
+// Titel mit Taktwechseln, die nicht in der Taktart-Spur stehen: dort jeder Klick gleich, keine betonte Eins
+const OHNE_EINS = ['Griechischer Wein'];
 
 const RATE = 44100;
 const wurzel = path.resolve(path.dirname(new URL(import.meta.url).pathname), '..');
@@ -23,7 +32,7 @@ const ziel = path.join(wurzel, 'uebung');
 fs.mkdirSync(ziel, { recursive: true });
 
 /** Zählzeiten (Sekunden, betont?) aus Taktart- und Tempo-Spur, Raster ab der ersten Taktangabe */
-function zaehlzeiten(m) {
+function zaehlzeiten(m, eins = true) {
   const takte = m.events.filter((e) => e.meta === 0x58 && e.d.length >= 2).map((e) => ({ tick: e.tick, zaehler: e.d[0], einheit: m.ppq * 4 / 2 ** e.d[1] }));
   if (!takte.length || takte[0].tick > m.ppq) takte.unshift({ tick: 0, zaehler: 4, einheit: m.ppq });
   const ende = Math.max(...m.events.filter((e) => e.art === 9 && e.v > 0).map((e) => e.tick));
@@ -32,7 +41,7 @@ function zaehlzeiten(m) {
   while (tick <= ende) {
     while (takte[i + 1] && takte[i + 1].tick <= tick + 1) { i++; tick = takte[i].tick; schlag = 0; }
     const t = takte[i];
-    out.push([m.sek(tick), schlag === 0]);
+    out.push([m.sek(tick), eins && schlag === 0]);
     schlag = (schlag + 1) % t.zaehler;
     tick += t.einheit;
   }
@@ -53,7 +62,7 @@ for (const [nr, [datei, name]] of reihe.entries()) {
   if (filter.length && !filter.some((f) => name.toLowerCase().includes(f) || datei.toLowerCase().includes(f))) continue;
   const b = fs.readFileSync(path.join(wurzel, 'mappe', datei));
   const m = leseMidi(b.buffer.slice(b.byteOffset, b.byteOffset + b.length));
-  const klicks = zaehlzeiten(m);
+  const klicks = zaehlzeiten(m, !OHNE_EINS.some((t) => datei.startsWith(t) || name.startsWith(t)));
   m.events = m.events.filter((e) => !((e.art === 8 || e.art === 9) && m.drums.has(e.k)));
   const gm = baueGM(m);
 
@@ -70,10 +79,12 @@ for (const [nr, [datei, name]] of reihe.entries()) {
   const L = new Float32Array(n), R = new Float32Array(n);
   for (let pos = 0; pos < n; pos += 128) { seq.processTick(); synth.process(L, R, pos, Math.min(128, n - pos)); }
 
-  // links: Arrangement als Mono, Spitzen auf -1 dBFS
+  // links: Arrangement als Mono, auf ZIEL_LUFS, Spitzen höchstens -1 dBFS
   let spitze = 0;
   for (let i = 0; i < n; i++) { L[i] = (L[i] + R[i]) / 2; spitze = Math.max(spitze, Math.abs(L[i])); }
-  const faktor = 0.89 / spitze;
+  const vorher = lufs(L, RATE);
+  const faktor = Math.min(10 ** ((ZIEL_LUFS - vorher) / 20), 0.89 / spitze);
+  const nachher = vorher + 20 * Math.log10(faktor);
   // rechts: Klick
   R.fill(0);
   for (const [t, betont] of klicks) {
@@ -89,7 +100,8 @@ for (const [nr, [datei, name]] of reihe.entries()) {
   const aus = `${String(nr + 1).padStart(2, '0')} ${name}.mp3`;
   fs.writeFileSync(path.join(ziel, aus), Buffer.concat(teile.map((t) => Buffer.from(t.buffer, t.byteOffset, t.byteLength))));
   fertig.push(aus);
-  console.log(aus.padEnd(40), `${(n / RATE / 60).toFixed(1)} min`, `${klicks.length} Klicks`);
+  console.log(aus.padEnd(40), `${(n / RATE / 60).toFixed(1)} min`, `${klicks.length} Klicks${klicks.some(([, b]) => b) ? '' : ' (ohne Eins)'}`,
+    `${nachher.toFixed(1)} LUFS, Spitze ${(20 * Math.log10(spitze * faktor)).toFixed(1)} dBFS${nachher < ZIEL_LUFS - 0.5 ? ' – Spitzengrenze, leiser als Ziel' : ''}`);
 }
 
 if (!filter.length) {
