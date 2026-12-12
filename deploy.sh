@@ -24,9 +24,13 @@ alle = sorted(f for f in os.listdir('mappe') if re.search(r'\.(mid|midi|kar|mp3|
 reihe = json.load(open('mappe/reihenfolge.json', encoding='utf-8')) if os.path.exists('mappe/reihenfolge.json') else []
 vorn = [d for d, _ in reihe if d in alle]
 d = vorn + [f for f in alle if f not in vorn]
-json.dump({'name': 'Schlagerparty-Titel', 'dateien': d, 'namen': {d: n for d, n in reihe}},
-          open('mappe/mappe.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
-print(f"mappe.json: {len(d)} Dateien")
+mappe = {'name': 'Schlagerparty-Titel', 'dateien': d, 'namen': {d: n for d, n in reihe}}
+# Textheft (PDF): Link im Player; ?v= mit dem Stand der Datei, damit kein altes Heft aus dem Browser-Cache kommt
+heft = sorted(f for f in os.listdir('mappe') if f.lower().endswith('.pdf'))
+if heft:
+    mappe['textheft'] = f"{heft[0]}?v={int(os.path.getmtime('mappe/' + heft[0]))}"
+json.dump(mappe, open('mappe/mappe.json', 'w', encoding='utf-8'), ensure_ascii=False, indent=1)
+print(f"mappe.json: {len(d)} Dateien" + (f", Textheft {heft[0]}" if heft else ''))
 PY
 
 # uebung/index.html: Seite mit allen MP3s zum Anhören und Herunterladen

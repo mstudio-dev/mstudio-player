@@ -23,11 +23,13 @@ h1 { font-size: 1.35rem; line-height: 1.2; }
 h2 { font-size: 1.2rem; }
 h3 { font-size: 1rem; }
 button, input, select, textarea { font: inherit; color: inherit; }
-button {
+button, a.knopf {
   min-height: 44px; padding: 8px 14px; border: 1px solid var(--linie); border-radius: 8px;
   background: transparent; cursor: pointer; touch-action: manipulation;
 }
-button:hover:not(:disabled) { background: var(--hoch); }
+button:hover:not(:disabled), a.knopf:hover { background: var(--hoch); }
+a.knopf { display: inline-flex; align-items: center; text-decoration: none; color: inherit; }
+a.knopf[hidden] { display: none; }
 button:disabled { opacity: .45; cursor: default; }
 button.haupt { background: var(--akzent); border-color: var(--akzent); color: #14201c; font-weight: 650; }
 button.haupt:hover { background: #ffc85f; }

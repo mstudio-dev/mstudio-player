@@ -772,6 +772,10 @@ async function pruefeMappe() {
     const anzahl = mappe.dateien.filter((d) => !TEXT_ENDUNG.test(d)).length;
     b.textContent = `${mappe.name ?? 'Probentitel'} laden (${anzahl})`;
     b.hidden = false;
+    if (mappe.textheft) {
+      $('b-textheft').href = `mappe/${mappe.textheft.split('?').map((x, i) => (i ? x : encodeURIComponent(x))).join('?')}`;
+      $('b-textheft').hidden = false;
+    }
     // Wer die Probentitel hat, wählt seltener selbst Dateien: dann tritt dieser Knopf zurück
     $('b-dateien').classList.toggle('haupt', false);
     b.onclick = async () => {
