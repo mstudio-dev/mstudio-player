@@ -74,7 +74,7 @@ const schluessel = (s) => s.replace(/\.[^.]+$/, '').replace(/^\d+[\s._-]+/, '').
 async function nimmAuf(dateien, mappe = null) {
   let neu = 0, ersetzt = 0, texte = 0;
   const nein = [];
-  const textDateien = dateien.filter((f) => /\.txt$/i.test(f.name));
+  const textDateien = dateien.filter((f) => /\.(txt|lrc)$/i.test(f.name)).sort((a, b) => /\.lrc$/i.test(a.name) - /\.lrc$/i.test(b.name));
   for (const f of dateien.filter((x) => !textDateien.includes(x))) {
     const art = MIDI_ENDUNG.test(f.name) ? 'midi' : AUDIO_ENDUNG.test(f.name) ? 'audio' : null;
     if (!art) { nein.push(`${f.name}: weder MIDI, Audio noch Text`); continue; }
@@ -110,8 +110,24 @@ async function nimmAuf(dateien, mappe = null) {
     const k = schluessel(f.name);
     const passend = titel.filter((t) => schluessel(t.name) === k || schluessel(t.datei) === k);
     if (!passend.length) { nein.push(`${f.name}: kein Titel mit diesem Namen`); continue; }
-    const text = (await f.text()).replace(/\r\n?/g, '\n').trim();
-    for (const t of passend) { t.text = text; await store.speichere(t); }
+    const inhalt = (await f.text()).replace(/\r\n?/g, '\n').trim();
+    if (/\.lrc$/i.test(f.name)) {
+      // LRC: Zeiten zum vorhandenen Text, wenn die Zeilenzahl passt; sonst wird der LRC-Text zum Text
+      const lrc = leseLrc(inhalt);
+      if (!lrc.length) { nein.push(`${f.name}: keine Zeitstempel gefunden`); continue; }
+      for (const t of passend) {
+        if (!t.text || zeilenZahl(t.text) !== lrc.length) t.text = lrc.map((z) => z.text).join('\n');
+        t.zeiten = lrc.map((z) => z.t);
+        t.textAnsicht = 'eigen';
+        await store.speichere(t);
+      }
+    } else {
+      for (const t of passend) {
+        if (t.zeiten && zeilenZahl(inhalt) !== zeilenZahl(t.text)) delete t.zeiten;
+        t.text = inhalt;
+        await store.speichere(t);
+      }
+    }
     texte++;
     if (passend.includes(akt)) zeigeText();
   }
@@ -134,7 +150,7 @@ const standardName = (datei) => datei.replace(/\.[^.]+$/, '').replace(/_/g, ' ')
 
 /** Titel aus der Mappe: schöne Namen (sofern nicht selbst umbenannt) und Reihenfolge der Setlist, eigene Titel dahinter */
 async function ordneNachMappe(mappe) {
-  const reihe = mappe.dateien.filter((d) => !/\.txt$/i.test(d));
+  const reihe = mappe.dateien.filter((d) => !/\.(txt|lrc)$/i.test(d));
   for (const t of titel) {
     const name = mappe.namen?.[t.datei];
     if (name && reihe.includes(t.datei) && t.name === standardName(t.datei)) t.name = name;
@@ -284,7 +300,7 @@ function zeigeZeit() {
   $('t-zeit').textContent = uhr(s);
   $('t-rest').textContent = `−${uhr(Math.max(0, d - s))}`;
   $('pos').setAttribute('aria-valuetext', `${uhr(s)} von ${uhr(d)}`);
-  if (midi) zeigeSilben(t);
+  zeigeTextLauf(t);
 }
 
 setInterval(() => {
@@ -302,6 +318,29 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && pl
 
 // --- Liedtext ------------------------------------------------------------------------------
 
+// Ansichten: 'karaoke' (Silben aus der MIDI-Datei), 'zeilen' (eigener Text mit Zeiten: geklopft oder .lrc),
+// 'scroll' (eigener Text ohne Zeiten, läuft gleichmäßig mit), 'leer'
+let textArt = 'leer', eigen = [], handZeit = 0, klopfen = null;
+const VORLAUF = 0.3; // Zeile etwas früher zeigen, damit man sie vor dem Einsatz liest
+
+/** Eigener Text als Zeilen; nur nicht-leere Zeilen bekommen eine Zeit (Reihenfolge = t.zeiten) */
+function eigeneZeilen(text, zeiten = []) {
+  let n = 0;
+  return text.split('\n').map((z) => (z.trim() ? { text: z, nr: n, t: zeiten[n++] } : { text: '', nr: -1 }));
+}
+const zeilenZahl = (text) => text.split('\n').filter((z) => z.trim()).length;
+const hatZeiten = (t) => !!t.text && t.zeiten?.length > 0 && t.zeiten.length <= zeilenZahl(t.text);
+
+function waehleTextArt() {
+  const karaoke = !!midi?.zeilen.length;
+  if (klopfen) return 'zeilen';
+  if (!akt.text) return karaoke ? 'karaoke' : 'leer';
+  if (karaoke && akt.textAnsicht === 'karaoke') return 'karaoke';
+  if (hatZeiten(akt)) return 'zeilen';
+  if (karaoke && akt.textAnsicht !== 'eigen') return 'karaoke';
+  return 'scroll';
+}
+
 function zeigeText() {
   textZeile = -1;
   const ziel = $('text');
@@ -309,41 +348,167 @@ function zeigeText() {
   const marken = midi?.marken ?? [];
   $('marken').hidden = !marken.length;
   $('marken').replaceChildren(...marken.map((m) => el('button', { type: 'button', textContent: m.name, onclick: () => springeZu(m.t) })));
-  if (akt.text) ziel.replaceChildren(el('div', { className: 'eigen', textContent: akt.text }));
-  else if (midi?.zeilen.length) {
+  textArt = waehleTextArt();
+  ziel.classList.toggle('scrollt', textArt === 'scroll');
+  if (textArt === 'karaoke') {
     ziel.replaceChildren(...midi.zeilen.map((z) => el('button', { type: 'button', className: 'zeile', onclick: () => springeZu(z.t) },
       ...z.teile.map((p) => el('span', { textContent: p.text })))));
+  } else if (textArt === 'zeilen' || textArt === 'scroll') {
+    eigen = eigeneZeilen(akt.text, klopfen ? klopfen.zeiten : akt.zeiten);
+    ziel.replaceChildren(...eigen.map((z) => (z.nr < 0 ? el('div', { className: 'leerzeile' })
+      : z.t !== undefined && !klopfen ? el('button', { type: 'button', className: 'zeile', textContent: z.text, onclick: () => springeZu(z.t) })
+        : el('div', { className: 'zeile', textContent: z.text }))));
   } else {
     ziel.replaceChildren(el('p', { className: 'hinweis', textContent: midi
       ? 'In dieser MIDI-Datei steckt kein Text. Über „Text bearbeiten“ kannst du einen eintragen.'
       : 'Über „Text bearbeiten“ kannst du einen Text oder Spickzettel eintragen.' }));
   }
+  // Umschalter, wenn es beides gibt
+  const beides = !!midi?.zeilen.length && !!akt.text && !klopfen;
+  $('b-ansicht').hidden = !beides;
+  $('b-ansicht').textContent = textArt === 'karaoke' ? 'Eigenen Text zeigen' : 'Karaoke aus MIDI zeigen';
+  $('b-klopfen').hidden = !akt.text || !!klopfen;
+  $('b-klopfen').textContent = hatZeiten(akt) ? 'Zeiten neu klopfen' : 'Zeiten mitklopfen';
+  $('b-lrc').hidden = !hatZeiten(akt) || !!klopfen;
+  if (klopfen) zeigeKlopfen();
+  zeigeTextLauf(player.zeit(), true);
 }
 
 function springeZu(t) { player.springe(t); zeigeZeit(); }
 
 const letzter = (liste, t) => { let i = -1; while (i + 1 < liste.length && liste[i + 1].t <= t + 0.05) i++; return i; };
 
-function zeigeSilben(t) {
-  if (midi.marken.length) {
+function rolleZu(n, sofort) {
+  if (!n || Date.now() - handZeit < 4000) return;
+  const ruhig = sofort || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  $('text').scrollTo({ top: n.offsetTop - $('text').clientHeight * 0.3, behavior: ruhig ? 'auto' : 'smooth' });
+}
+
+function zeigeTextLauf(t, sofort = false) {
+  if (midi?.marken.length) {
     const m = letzter(midi.marken, t);
     [...$('marken').children].forEach((b, i) => b.classList.toggle('jetzt', i === m));
   }
-  if (akt.text || !midi.zeilen.length) return;
-  const i = letzter(midi.zeilen, t);
   const knoten = $('text').children;
-  if (i !== textZeile) {
-    knoten[textZeile]?.classList.remove('jetzt');
-    textZeile = i;
-    const n = knoten[i];
-    if (n) {
-      n.classList.add('jetzt');
-      const ruhig = matchMedia('(prefers-reduced-motion: reduce)').matches;
-      $('text').scrollTo({ top: n.offsetTop - $('text').clientHeight * 0.3, behavior: ruhig ? 'auto' : 'smooth' });
+  if (textArt === 'karaoke') {
+    const i = letzter(midi.zeilen, t);
+    if (i !== textZeile) {
+      knoten[textZeile]?.classList.remove('jetzt');
+      textZeile = i;
+      knoten[i]?.classList.add('jetzt');
+      rolleZu(knoten[i], sofort);
     }
+    if (i >= 0) midi.zeilen[i].teile.forEach((p, n) => knoten[i].children[n].classList.toggle('gesungen', p.t <= t + 0.05));
+  } else if (textArt === 'zeilen') {
+    if (klopfen) return; // beim Klopfen bestimmt das Klopfen die Anzeige
+    let i = -1;
+    eigen.forEach((z, n) => { if (z.t !== undefined && z.t <= t + VORLAUF) i = n; });
+    if (i !== textZeile) {
+      knoten[textZeile]?.classList.remove('jetzt');
+      textZeile = i;
+      knoten[i]?.classList.add('jetzt');
+      rolleZu(knoten[i], sofort);
+    }
+  } else if (textArt === 'scroll') {
+    // ohne Zeiten: gleichmäßig vom ersten bis zum letzten Zwanzigstel des Titels
+    const d = player.dauer, ziel = $('text');
+    if (!d || Date.now() - handZeit < 4000 || (!player.spielt && !sofort)) return;
+    const anteil = Math.min(1, Math.max(0, (t - d * 0.05) / (d * 0.9)));
+    const letzte = ziel.lastElementChild;
+    const hoehe = letzte ? letzte.offsetTop + letzte.offsetHeight : 0;
+    ziel.scrollTop = Math.max(0, anteil * hoehe - ziel.clientHeight * 0.3);
   }
-  if (i >= 0) midi.zeilen[i].teile.forEach((p, n) => knoten[i].children[n].classList.toggle('gesungen', p.t <= t + 0.05));
 }
+
+// Wer selbst im Text scrollt, behält für 4 Sekunden die Hand am Text
+for (const art of ['wheel', 'touchstart', 'pointerdown', 'keydown']) $('text').addEventListener(art, () => { handZeit = Date.now(); }, { passive: true });
+
+$('b-ansicht').onclick = () => {
+  akt.textAnsicht = textArt === 'karaoke' ? 'eigen' : 'karaoke';
+  merke(akt);
+  handZeit = 0;
+  zeigeText();
+};
+
+// --- Zeiten mitklopfen: bei jedem Zeilenanfang tippen, ergibt Zeilen-Karaoke für den eigenen Text ---------------
+
+function zeigeKlopfen() {
+  const k = klopfen, n = zeilenZahl(akt.text);
+  $('klopfleiste').hidden = false;
+  const knoten = $('text').children;
+  eigen.forEach((z, i) => {
+    knoten[i].classList.toggle('jetzt', z.nr >= 0 && z.nr === k.zeiten.length - 1);
+    knoten[i].classList.toggle('naechste', z.nr >= 0 && z.nr === k.zeiten.length);
+  });
+  const naechste = eigen.find((z) => z.nr === k.zeiten.length);
+  $('klopf-info').textContent = naechste
+    ? `Zeile ${k.zeiten.length + 1} von ${n}: Tippe, wenn „${naechste.text.trim().slice(0, 40)}“ beginnt. (Taste: Eingabe oder J)`
+    : 'Alle Zeilen haben eine Zeit. Mit „Fertig“ speichern.';
+  $('b-tipp').disabled = !naechste;
+  $('b-tipp-zurueck').disabled = !k.zeiten.length;
+  const ziel = eigen.findIndex((z) => z.nr === k.zeiten.length);
+  if (ziel >= 0) rolleZu(knoten[ziel]);
+}
+
+function tippe() {
+  if (!klopfen || klopfen.zeiten.length >= zeilenZahl(akt.text)) return;
+  klopfen.zeiten.push(Math.max(0, Math.round((player.zeit() - 0.1) * 100) / 100)); // kleine Reaktionszeit abziehen
+  zeigeKlopfen();
+}
+
+function beendeKlopfen(speichern) {
+  if (speichern && klopfen.zeiten.length) {
+    akt.zeiten = klopfen.zeiten;
+    akt.textAnsicht = 'eigen';
+    merke(akt);
+    melde(`${klopfen.zeiten.length} Zeilenzeiten gespeichert.`);
+  }
+  klopfen = null;
+  $('klopfleiste').hidden = true;
+  zeigeText();
+}
+
+$('b-klopfen').onclick = () => {
+  if (hatZeiten(akt) && !confirm('Die vorhandenen Zeiten werden ersetzt. Neu klopfen?')) return;
+  klopfen = { zeiten: [] };
+  handZeit = 0;
+  zeigeText();
+  player.springe(0);
+  if (!player.spielt) playPause();
+  $('b-tipp').focus();
+};
+$('b-tipp').onclick = tippe;
+$('b-tipp-zurueck').onclick = () => {
+  klopfen.zeiten.pop();
+  player.springe(Math.max(0, (klopfen.zeiten.at(-1) ?? 0) - 1));
+  zeigeKlopfen();
+};
+$('b-tipp-fertig').onclick = () => beendeKlopfen(true);
+$('b-tipp-abbruch').onclick = () => beendeKlopfen(false);
+
+// --- LRC: Zeilen mit Zeitstempel [mm:ss.xx] --------------------------------------------------------------
+
+const lrcZeit = (t) => `[${String(Math.floor(t / 60)).padStart(2, '0')}:${(t % 60).toFixed(2).padStart(5, '0')}]`;
+
+function leseLrc(inhalt) {
+  const zeilen = [];
+  for (const z of inhalt.replace(/\r\n?/g, '\n').split('\n')) {
+    const stempel = [...z.matchAll(/\[(\d+):(\d+(?:[.:]\d+)?)\]/g)];
+    if (!stempel.length) continue; // Kopfzeilen wie [ar:…] haben keinen Zeitstempel
+    const text = z.replace(/\[[^\]]*\]/g, '').replace(/<\d+:\d+(?:\.\d+)?>/g, '').trim();
+    if (!text) continue;
+    for (const [, m, sek] of stempel) zeilen.push({ t: Number(m) * 60 + Number(sek.replace(':', '.')), text });
+  }
+  return zeilen.sort((a, b) => a.t - b.t);
+}
+
+$('b-lrc').onclick = () => {
+  const zeilen = eigeneZeilen(akt.text, akt.zeiten).filter((z) => z.t !== undefined);
+  const inhalt = `[ti:${akt.name}]\n${zeilen.map((z) => `${lrcZeit(z.t)}${z.text.trim()}`).join('\n')}\n`;
+  const a = el('a', { href: URL.createObjectURL(new Blob([inhalt], { type: 'text/plain' })), download: `${standardName(akt.datei)}.lrc` });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+};
 
 // --- Üben: Tempo, Tonhöhe, Schleife, Instrumente ------------------------------------------------
 
@@ -497,11 +662,19 @@ $('b-reset').onclick = () => {
 $('b-text').onclick = () => {
   $('dt-feld').value = akt.text;
   const t = akt;
-  frage($('d-text'), () => { t.text = $('dt-feld').value.trim(); merke(t); if (t === akt) zeigeText(); });
+  frage($('d-text'), () => {
+    const neu = $('dt-feld').value.trim();
+    if (t.zeiten && zeilenZahl(neu) !== zeilenZahl(t.text)) { delete t.zeiten; melde('Die Zahl der Zeilen hat sich geändert: die geklopften Zeiten sind gelöscht.'); }
+    t.text = neu; merke(t); if (t === akt) zeigeText();
+  });
 };
 
 document.addEventListener('keydown', (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey || !akt || document.querySelector('dialog[open]')) return;
+  // Mitklopfen: J überall, Eingabe auch auf dem Klopfknopf (sonst bedient Eingabe den fokussierten Knopf)
+  if (klopfen && (e.code === 'KeyJ' || (e.code === 'Enter' && (!e.target.closest('button') || e.target.id === 'b-tipp')))) {
+    e.preventDefault(); tippe(); return;
+  }
   if (e.target.closest('input, select, textarea, button')) return;
   if (e.code === 'Space') { e.preventDefault(); playPause(); }
   if (e.code === 'ArrowLeft') springeZu(player.zeit() - 5);
@@ -530,7 +703,7 @@ async function pruefeMappe() {
     const mappe = await r.json();
     if (!mappe.dateien?.length) return;
     const b = $('b-mappe');
-    const anzahl = mappe.dateien.filter((d) => !/\.txt$/i.test(d)).length;
+    const anzahl = mappe.dateien.filter((d) => !/\.(txt|lrc)$/i.test(d)).length;
     b.textContent = `${mappe.name ?? 'Probentitel'} laden (${anzahl})`;
     b.hidden = false;
     // Wer die Probentitel hat, wählt seltener selbst Dateien: dann tritt dieser Knopf zurück

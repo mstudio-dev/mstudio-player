@@ -4,7 +4,8 @@
 Aufruf:  python3 werkzeuge/mappe_fuellen.py <Pfad zum Schlagerparty-Repo>
 
 MIDI aus hoervergleich/mfo/ (die Mischung des Nutzers fürs EVS; der Player setzt sie auf GM um),
-sonst aus midi-vsti/. Texte aus texte/ ("05 Und es war Sommer.txt" -> "Und es war Sommer.txt").
+sonst aus midi-vsti/. Texte aus texte/ ("05 Und es war Sommer.txt" -> "Und es war Sommer.txt"), geklopfte Zeilenzeiten aus lrc/
+("Und es war Sommer.lrc", im Player mit „Zeiten mitklopfen“ erzeugt und „Als LRC speichern“ heruntergeladen).
 Reihenfolge und Anzeigenamen nach setlist.csv in mappe/reihenfolge.json (liest deploy.sh).
 """
 import csv, json, shutil, sys
@@ -16,7 +17,7 @@ repo = Path(sys.argv[1])
 ziel = Path(__file__).resolve().parent.parent / 'mappe'
 ziel.mkdir(exist_ok=True)
 for alt in ziel.glob('*'):
-    if alt.suffix.lower() in ('.mid', '.midi', '.txt', '.json'):
+    if alt.suffix.lower() in ('.mid', '.midi', '.txt', '.lrc', '.json'):
         alt.unlink()
 
 texte = {p.stem.split(' ', 1)[1]: p for p in (repo / 'texte').glob('[0-9][0-9] *.txt')}
@@ -33,8 +34,11 @@ for z in csv.DictReader(open(repo / 'setlist.csv', encoding='utf-8-sig'), delimi
         shutil.copy2(texte[titel], ziel / f'{titel}.txt')
     else:
         fehlt.append(f'Text zu {titel}')
+    lrc = repo / 'lrc' / f'{titel}.lrc'
+    if lrc.exists():
+        shutil.copy2(lrc, ziel / lrc.name)
     reihe.append([datei, UMLAUTE.get(z['Titel'], z['Titel'])])
-    print(f"{z['Nr']:>2} {datei:38} {quelle.parent.name:8} {'Text' if titel in texte else '-'}")
+    print(f"{z['Nr']:>2} {datei:38} {quelle.parent.name:8} {'Text' if titel in texte else '-':5} {'LRC' if lrc.exists() else ''}")
 
 (ziel / 'reihenfolge.json').write_text(json.dumps(reihe, ensure_ascii=False, indent=1), encoding='utf-8')
 print(f'{len(reihe)} Titel -> mappe/')

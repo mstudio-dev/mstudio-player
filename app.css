@@ -163,3 +163,13 @@ body.zieht #ablegen { display: grid; }
 .marke { display: flex; align-items: center; gap: .45em; }
 .marke img { height: 1.6em; width: auto; display: block; }
 .marke span { font-weight: 400; color: #9e9e9e; letter-spacing: .02em; }
+
+/* Eigener Text: zeilenweise, mit Zeiten (geklopft oder .lrc) oder mitscrollend */
+#text .leerzeile { height: .6em; }
+#text div.zeile { cursor: default; }
+#text .zeile.naechste { color: var(--text); box-shadow: inset 4px 0 var(--mute, #f08a7c); border-radius: 0 8px 8px 0; }
+#text.scrollt .zeile { color: var(--text); }
+#klopfleiste { flex: none; display: grid; gap: 8px; padding: 10px 0 4px; border-top: 1px solid var(--linie, #2c3b36); }
+#klopfleiste[hidden] { display: none; }
+#klopf-info { margin: 0; font-size: .95rem; }
+#b-tipp { min-height: 64px; font-size: 1.15rem; }

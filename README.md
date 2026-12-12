@@ -15,7 +15,9 @@ Für andere Geräte (Mitmusiker, iPad) muss die App per HTTPS auf einem Webspace
   - Yamaha-Dateien (Tyros, Genos, PSR): Sonderklänge werden über `js/yamaha.js` auf GM umgesetzt, MegaVoice-Geräusche weggefiltert, XG-Zusatz-Drumnoten auf GM gelegt
   - Roland-GS-Dateien behalten ihre Klangvarianten und GS-Einstellungen
   - Die Liste zeigt die Herkunft: `MIDI GM`, `MIDI GS`, `MIDI Yamaha`, `MIDI EVS` (Dateien fürs EVS mit EVS-Bänken, Klänge über `js/evs.js` auf GM)
-- Mitlaufender Liedtext aus der MIDI-Datei, Songteile als Sprungmarken, eigener Text/Spickzettel je Titel
+- Liedtext: Karaoke mit Silben aus der MIDI-Datei, Songteile als Sprungmarken, eigener Text/Spickzettel je Titel (`.txt` mit gleichem Namen). Gibt es beides, schaltet „Eigenen Text zeigen“ / „Karaoke aus MIDI zeigen“ um
+  - Eigener Text ohne Zeiten scrollt gleichmäßig mit (Pause nach eigenem Scrollen: 4 s)
+  - **Zeiten mitklopfen:** Titel läuft von vorn, bei jedem Zeilenanfang „Zeile beginnt“ tippen (Taste J oder Eingabe). Danach läuft der eigene Text zeilenweise mit. „Als LRC speichern“ lädt die Zeiten als `.lrc` herunter; eine `.lrc` mit gleichem Namen bringt sie beim Import mit (passt die Zeilenzahl, bleibt der eigene Text, sonst gilt der LRC-Text). Für die Mappe: `.lrc` nach `lrc/` im Schlagerparty-Repo
 - Üben: Tempo 50–130 % (Audio ohne Tonhöhenänderung), Tonhöhe ±12 Halbtöne (nur MIDI), Schleife A–B
 - Instrumente (nur MIDI): Stumm, Solo, Lautstärke und Klang je Kanal, „Nur Bass + Schlagzeug“
 - Einstellungen werden je Titel gespeichert. Gleicher Dateiname mit neuem Inhalt → neue Fassung, Einstellungen bleiben

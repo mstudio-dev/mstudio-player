@@ -20,7 +20,7 @@ done
 # (werkzeuge/mappe_fuellen.py), sonst nach Dateinamen
 python3 - <<'PY'
 import json, os, re
-alle = sorted(f for f in os.listdir('mappe') if re.search(r'\.(mid|midi|kar|mp3|m4a|wav|txt)$', f, re.I))
+alle = sorted(f for f in os.listdir('mappe') if re.search(r'\.(mid|midi|kar|mp3|m4a|wav|txt|lrc)$', f, re.I))
 reihe = json.load(open('mappe/reihenfolge.json', encoding='utf-8')) if os.path.exists('mappe/reihenfolge.json') else []
 vorn = [d for d, _ in reihe if d in alle]
 d = vorn + [f for f in alle if f not in vorn]
