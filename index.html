@@ -28,7 +28,7 @@
       </div>
       <input type="file" id="dateien" multiple hidden>
     </div>
-    <p id="leer" hidden>Noch keine Titel. Wähle MIDI- oder Audiodateien aus oder zieh sie in dieses Fenster. Sie bleiben auf diesem Gerät. Textdateien (.txt) mit gleichem Namen werden zum Liedtext des Titels, .lrc-Dateien bringen Zeilenzeiten mit.</p>
+    <p id="leer" hidden>Noch keine Titel. Wähle MIDI- oder Audiodateien aus oder zieh sie in dieses Fenster. Sie bleiben auf diesem Gerät. Textdateien (.txt) mit gleichem Namen werden zum Liedtext des Titels, ChordPro-Dateien (.cho) bringen Akkorde, .lrc-Dateien Zeilenzeiten mit.</p>
     <ol id="liste"></ol>
   </section>
 
@@ -37,12 +37,14 @@
       <h2 id="h-text">Text</h2>
       <div class="knoepfe">
         <button type="button" id="b-ansicht" hidden></button>
+        <button type="button" id="b-akkorde" hidden>Akkorde ausblenden</button>
         <button type="button" id="b-text" disabled>Text bearbeiten</button>
         <button type="button" id="b-klopfen" hidden>Zeiten mitklopfen</button>
         <button type="button" id="b-lrc" hidden>Als LRC speichern</button>
       </div>
     </div>
     <nav id="marken" aria-label="Songteile" hidden></nav>
+    <p id="akkordleiste" hidden><span class="vh">Akkord: </span><b id="akk-jetzt" aria-live="off"></b> <span id="akk-dann"></span></p>
     <div id="text" tabindex="0" role="region" aria-label="Liedtext"></div>
     <div id="klopfleiste" hidden>
       <p id="klopf-info" aria-live="polite"></p>
@@ -126,7 +128,7 @@
 <dialog id="d-text" aria-labelledby="dt-h">
   <form method="dialog">
     <h2 id="dt-h">Text bearbeiten</h2>
-    <p class="hinweis">Leer lassen, um den mitlaufenden Text aus der MIDI-Datei zu zeigen (falls vorhanden). Geklopfte Zeiten bleiben erhalten, solange die Zahl der Zeilen gleich bleibt.</p>
+    <p class="hinweis">Leer lassen, um den mitlaufenden Text aus der MIDI-Datei zu zeigen (falls vorhanden). Geklopfte Zeiten bleiben erhalten, solange die Zahl der Zeilen gleich bleibt. Akkorde in eckigen Klammern direkt vor die Silbe schreiben (ChordPro), z. B. „[D]Wind Nord-Ost, Start[G]bahn“; Abschnitte mit {c: Refrain}.</p>
     <label for="dt-feld">Text oder Spickzettel</label>
     <textarea id="dt-feld" rows="14"></textarea>
     <div class="knoepfe"><button value="ok" class="haupt">Speichern</button><button value="nein" formnovalidate>Abbrechen</button></div>

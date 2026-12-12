@@ -18,6 +18,11 @@ Für andere Geräte (Mitmusiker, iPad) muss die App per HTTPS auf einem Webspace
 - Liedtext: Karaoke mit Silben aus der MIDI-Datei, Songteile als Sprungmarken, eigener Text/Spickzettel je Titel (`.txt` mit gleichem Namen). Gibt es beides, schaltet „Eigenen Text zeigen“ / „Karaoke aus MIDI zeigen“ um
   - Eigener Text ohne Zeiten scrollt gleichmäßig mit (Pause nach eigenem Scrollen: 4 s)
   - **Zeiten mitklopfen:** Titel läuft von vorn, bei jedem Zeilenanfang „Zeile beginnt“ tippen (Taste J oder Eingabe). Danach läuft der eigene Text zeilenweise mit. „Als LRC speichern“ lädt die Zeiten als `.lrc` herunter; eine `.lrc` mit gleichem Namen bringt sie beim Import mit (passt die Zeilenzahl, bleibt der eigene Text, sonst gilt der LRC-Text). Für die Mappe: `.lrc` nach `lrc/` im Schlagerparty-Repo
+- Akkorde:
+  - **Aus der MIDI-Datei:** Yamaha-XF-Akkordspur (bei 14 der 24 Schlagerparty-Titel) als große Leiste „jetzt / dann“ über dem Text
+  - **ChordPro:** Akkorde in eckigen Klammern vor der Silbe (`[D]Wind Nord-Ost, Start[G]bahn`), Abschnitte mit `{c: Refrain}`, andere `{Angaben}` und `#`-Zeilen werden ausgeblendet. Als `.cho` mit gleichem Namen importieren oder direkt in „Text bearbeiten“ tippen. Steht ein ChordPro-Text da, zeigt der Player ihn statt Karaoke, und die Leiste entfällt. Für die Mappe: `.cho` nach `chordpro/` im Schlagerparty-Repo (ersetzt die `.txt`)
+  - Beide transponieren mit der Tonhöhe. Anzeige deutsch (H, B = Hb). Beim Lesen gilt B als Hb, sobald irgendwo im Text ein H-Akkord steht, sonst international (B = H, Bb = B); `Fis`, `Es`, `As` gehen auch
+  - Abschnittsnamen und reine Akkordzeilen zählen beim Mitklopfen nicht als Zeile. „Akkorde ausblenden“ gilt fürs Gerät
 - Üben: Tempo 50–130 % (Audio ohne Tonhöhenänderung), Tonhöhe ±12 Halbtöne (nur MIDI), Schleife A–B
 - Instrumente (nur MIDI): Stumm, Solo, Lautstärke und Klang je Kanal, „Nur Bass + Schlagzeug“
 - Einstellungen werden je Titel gespeichert. Gleicher Dateiname mit neuem Inhalt → neue Fassung, Einstellungen bleiben
@@ -28,7 +33,8 @@ Für andere Geräte (Mitmusiker, iPad) muss die App per HTTPS auf einem Webspace
     index.html, app.css    Oberfläche
     js/app.js              Bedienung
     js/player.js           Wiedergabe (MIDI über den Synthesizer, Audio über <audio>)
-    js/midi.js             MIDI lesen, auf GM bringen, Liedtext und Songteile auslesen
+    js/midi.js             MIDI lesen, auf GM bringen, Liedtext, Songteile und XF-Akkorde auslesen
+    js/akkorde.js          Akkorde lesen (ChordPro, XF), transponieren, deutsch schreiben
     js/yamaha.js           erzeugt: Yamaha-Voice -> GM-Programm
     js/evs.js              erzeugt: EVS-Bank/Programm -> GM-Programm (Dateien aus midi-evs/ und hoervergleich/mfo/)
     js/store.js            Speicher im Browser

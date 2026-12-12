@@ -173,3 +173,12 @@ body.zieht #ablegen { display: grid; }
 #klopfleiste[hidden] { display: none; }
 #klopf-info { margin: 0; font-size: .95rem; }
 #b-tipp { min-height: 64px; font-size: 1.15rem; }
+/* Akkorde */
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#akkordleiste { flex: none; margin: 0 0 8px; padding: 6px 14px; display: flex; align-items: baseline; gap: 16px; background: var(--flaeche); border-radius: 8px; }
+#akk-jetzt { font-size: clamp(2rem, 6vw, 3.2rem); line-height: 1.1; color: var(--akzent); min-width: 2.5em; }
+#akk-dann { font-size: 1.2rem; color: var(--leise); }
+#text .seg { display: inline-block; vertical-align: bottom; white-space: pre-wrap; }
+#text .akk { display: block; font-size: .72em; font-weight: 700; line-height: 1.2; color: var(--akzent); padding-right: .4em; white-space: pre; }
+#text .nur-akk .seg { margin-right: .6em; }
+#text .abschnitt { padding: 10px 12px 2px; font-size: .7em; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--leise); }

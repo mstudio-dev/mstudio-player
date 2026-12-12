@@ -2,6 +2,7 @@
 
 import { YAMAHA } from './yamaha.js';
 import { EVS, EVS_KITS } from './evs.js';
+import { xfAkkord } from './akkorde.js';
 
 export const GM = ['Flügel', 'Klavier hell', 'E-Flügel', 'Honky-Tonk', 'E-Piano 1', 'E-Piano 2', 'Cembalo', 'Clavinet',
   'Celesta', 'Glockenspiel', 'Spieluhr', 'Vibraphon', 'Marimba', 'Xylophon', 'Röhrenglocken', 'Hackbrett',
@@ -133,7 +134,7 @@ function analysiere(m) {
   const kan = new Map(), prog = {}, msb = {}, lsb = {}, grenze = {}, spurName = {}, spurKanal = {};
   const drums = new Set([9]);
   let xg = false, gs = false, yamaha = false;
-  const silben = [], texte = [], marken = [];
+  const silben = [], texte = [], marken = [], akkorde = [];
   const evs = istEVS(m.events);
 
   for (const e of m.events) {
@@ -152,6 +153,10 @@ function analysiere(m) {
       if (e.meta === 5) silben.push([m.sek(e.tick), leseText(e.d)]);
       if (e.meta === 1 && /^XF/.test(leseText(e.d))) yamaha = true;
       if (e.meta === 1 && e.tick > 0) texte.push([m.sek(e.tick), leseText(e.d)]);
+      if (e.meta === 0x7f) {
+        const a = xfAkkord(e.d); // Yamaha-XF-Akkordspur
+        if (a) akkorde.push({ t: m.sek(e.tick), a });
+      }
       if (e.meta === 6) {
         const name = leseText(e.d).replace(/^\d+@/, '').replace(/:+\s*$/, '').trim();
         if (name) marken.push({ t: m.sek(e.tick), name });
@@ -200,6 +205,7 @@ function analysiere(m) {
     return { k: c.k, noten: c.noten, drum: drums.has(c.k), prog: p, geraten, name: einzeln };
   });
   m.marken = marken;
+  m.akkorde = akkorde;
   // .kar-Dateien tragen den Liedtext als Text- statt als Lyric-Ereignis
   m.zeilen = baueZeilen(silben.length > 5 ? silben : texte.filter(([, t]) => !/^@|^XF/.test(t)));
   if (silben.length <= 5 && m.zeilen.length < 3) m.zeilen = [];

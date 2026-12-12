@@ -1,5 +1,6 @@
 import { leseMidi, baueGM, GM, GM_GRUPPEN } from './midi.js';
 import { Player } from './player.js';
+import { akkordText, leseZeile, istDeutsch } from './akkorde.js';
 import * as store from './store.js';
 
 const $ = (id) => document.getElementById(id);
@@ -59,6 +60,9 @@ function merke(t = akt) { // gebündelt, damit Regler nicht bei jedem Ruck speic
 
 const MIDI_ENDUNG = /\.(mid|midi|kar|rmi)$/i;
 const AUDIO_ENDUNG = /\.(mp3|wav|m4a|aac|ogg|oga|opus|flac|aif|aiff)$/i;
+const TEXT_ENDUNG = /\.(txt|lrc|cho|crd|chopro|chordpro)$/i;
+// Reihenfolge beim Übernehmen: erst Text, dann ChordPro (ersetzt den Text), zuletzt LRC (bringt die Zeiten)
+const textRang = (name) => (/\.lrc$/i.test(name) ? 2 : /\.txt$/i.test(name) ? 0 : 1);
 
 const gleich = (a, b) => {
   if (a.byteLength !== b.byteLength) return false;
@@ -74,7 +78,7 @@ const schluessel = (s) => s.replace(/\.[^.]+$/, '').replace(/^\d+[\s._-]+/, '').
 async function nimmAuf(dateien, mappe = null) {
   let neu = 0, ersetzt = 0, texte = 0;
   const nein = [];
-  const textDateien = dateien.filter((f) => /\.(txt|lrc)$/i.test(f.name)).sort((a, b) => /\.lrc$/i.test(a.name) - /\.lrc$/i.test(b.name));
+  const textDateien = dateien.filter((f) => TEXT_ENDUNG.test(f.name)).sort((a, b) => textRang(a.name) - textRang(b.name));
   for (const f of dateien.filter((x) => !textDateien.includes(x))) {
     const art = MIDI_ENDUNG.test(f.name) ? 'midi' : AUDIO_ENDUNG.test(f.name) ? 'audio' : null;
     if (!art) { nein.push(`${f.name}: weder MIDI, Audio noch Text`); continue; }
@@ -150,7 +154,7 @@ const standardName = (datei) => datei.replace(/\.[^.]+$/, '').replace(/_/g, ' ')
 
 /** Titel aus der Mappe: schöne Namen (sofern nicht selbst umbenannt) und Reihenfolge der Setlist, eigene Titel dahinter */
 async function ordneNachMappe(mappe) {
-  const reihe = mappe.dateien.filter((d) => !/\.(txt|lrc)$/i.test(d));
+  const reihe = mappe.dateien.filter((d) => !TEXT_ENDUNG.test(d));
   for (const t of titel) {
     const name = mappe.namen?.[t.datei];
     if (name && reihe.includes(t.datei) && t.name === standardName(t.datei)) t.name = name;
@@ -323,12 +327,38 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden && pl
 let textArt = 'leer', eigen = [], handZeit = 0, klopfen = null;
 const VORLAUF = 0.3; // Zeile etwas früher zeigen, damit man sie vor dem Einsatz liest
 
-/** Eigener Text als Zeilen; nur nicht-leere Zeilen bekommen eine Zeit (Reihenfolge = t.zeiten) */
+/**
+ * Eigener Text als Zeilen, auch im ChordPro-Format ([Akkorde] im Text, {c: Refrain}). Nur Textzeilen bekommen eine
+ * Zeit (Reihenfolge = t.zeiten); Leerzeilen, Abschnittsnamen und reine Akkordzeilen nicht.
+ */
 function eigeneZeilen(text, zeiten = []) {
   let n = 0;
-  return text.split('\n').map((z) => (z.trim() ? { text: z, nr: n, t: zeiten[n++] } : { text: '', nr: -1 }));
+  const deutsch = istDeutsch(text), out = [];
+  for (const roh of text.split('\n')) {
+    if (!roh.trim()) { out.push({ art: 'leer', text: '', nr: -1 }); continue; }
+    const z = leseZeile(roh, deutsch);
+    if (!z) continue;
+    if (z.art === 'titel') out.push({ art: 'titel', text: z.text, nr: -1 });
+    else if (!z.text.trim()) out.push({ art: 'akk', text: '', akkorde: z.akkorde, nr: -1 });
+    else out.push({ art: 'zeile', text: z.text, akkorde: z.akkorde, nr: n, t: zeiten[n++] });
+  }
+  return out;
 }
-const zeilenZahl = (text) => text.split('\n').filter((z) => z.trim()).length;
+const zeilenZahl = (text) => eigeneZeilen(text).filter((z) => z.nr >= 0).length;
+const hatAkkorde = (text) => eigeneZeilen(text ?? '').some((z) => z.akkorde?.length);
+let akkordeAn = localStorage.akkorde !== 'aus';
+
+/** Zeileninhalt: Akkorde über der Silbe, an der sie stehen (transponiert mit der Tonart des Titels) */
+function zeilenInhalt(z) {
+  if (!akkordeAn || !z.akkorde?.length) return [document.createTextNode(z.text)];
+  const teile = [], a = z.akkorde;
+  if (a[0].pos > 0) teile.push(el('span', { className: 'seg' }, el('span', { className: 'akk', textContent: '\u00a0' }), z.text.slice(0, a[0].pos)));
+  a.forEach((x, i) => {
+    const stueck = z.text.slice(x.pos, a[i + 1]?.pos ?? z.text.length);
+    teile.push(el('span', { className: 'seg' }, el('span', { className: 'akk', textContent: akkordText(x.a, akt.tonart) }), stueck || '\u00a0'));
+  });
+  return teile;
+}
 const hatZeiten = (t) => !!t.text && t.zeiten?.length > 0 && t.zeiten.length <= zeilenZahl(t.text);
 
 function waehleTextArt() {
@@ -337,7 +367,7 @@ function waehleTextArt() {
   if (!akt.text) return karaoke ? 'karaoke' : 'leer';
   if (karaoke && akt.textAnsicht === 'karaoke') return 'karaoke';
   if (hatZeiten(akt)) return 'zeilen';
-  if (karaoke && akt.textAnsicht !== 'eigen') return 'karaoke';
+  if (karaoke && akt.textAnsicht !== 'eigen' && !hatAkkorde(akt.text)) return 'karaoke'; // ChordPro geht vor
   return 'scroll';
 }
 
@@ -355,9 +385,14 @@ function zeigeText() {
       ...z.teile.map((p) => el('span', { textContent: p.text })))));
   } else if (textArt === 'zeilen' || textArt === 'scroll') {
     eigen = eigeneZeilen(akt.text, klopfen ? klopfen.zeiten : akt.zeiten);
-    ziel.replaceChildren(...eigen.map((z) => (z.nr < 0 ? el('div', { className: 'leerzeile' })
-      : z.t !== undefined && !klopfen ? el('button', { type: 'button', className: 'zeile', textContent: z.text, onclick: () => springeZu(z.t) })
-        : el('div', { className: 'zeile', textContent: z.text }))));
+    ziel.replaceChildren(...eigen.map((z) => {
+      if (z.art === 'leer') return el('div', { className: 'leerzeile' });
+      if (z.art === 'titel') return el('div', { className: 'abschnitt', textContent: z.text });
+      if (z.art === 'akk') return akkordeAn ? el('div', { className: 'zeile nur-akk' }, ...zeilenInhalt(z)) : el('div', { className: 'leerzeile' });
+      const art = z.t !== undefined && !klopfen ? 'button' : 'div';
+      return el(art, { className: z.akkorde?.length && akkordeAn ? 'zeile mit-akk' : 'zeile', ...(art === 'button' ? { type: 'button', onclick: () => springeZu(z.t) } : {}) },
+        ...zeilenInhalt(z));
+    }));
   } else {
     ziel.replaceChildren(el('p', { className: 'hinweis', textContent: midi
       ? 'In dieser MIDI-Datei steckt kein Text. Über „Text bearbeiten“ kannst du einen eintragen.'
@@ -370,6 +405,18 @@ function zeigeText() {
   $('b-klopfen').hidden = !akt.text || !!klopfen;
   $('b-klopfen').textContent = hatZeiten(akt) ? 'Zeiten neu klopfen' : 'Zeiten mitklopfen';
   $('b-lrc').hidden = !hatZeiten(akt) || !!klopfen;
+  // Akkorde: aus dem ChordPro-Text über den Zeilen, sonst aus der MIDI-Datei als Leiste „jetzt / gleich“
+  const choAkk = hatAkkorde(akt.text) && textArt !== 'karaoke';
+  akkListe = [];
+  for (const x of midi?.akkorde ?? []) {
+    const name = akkordText(x.a, akt.tonart);
+    if (name !== akkListe.at(-1)?.name) akkListe.push({ t: x.t, name });
+  }
+  $('b-akkorde').hidden = !choAkk && !akkListe.length;
+  $('b-akkorde').textContent = akkordeAn ? 'Akkorde ausblenden' : 'Akkorde zeigen';
+  if (choAkk || !akkordeAn) akkListe = [];
+  $('akkordleiste').hidden = !akkListe.length;
+  akkNr = -2;
   if (klopfen) zeigeKlopfen();
   zeigeTextLauf(player.zeit(), true);
 }
@@ -384,7 +431,19 @@ function rolleZu(n, sofort) {
   $('text').scrollTo({ top: n.offsetTop - $('text').clientHeight * 0.3, behavior: ruhig ? 'auto' : 'smooth' });
 }
 
+let akkListe = [], akkNr = -2;
+function zeigeAkkordLauf(t) {
+  if (!akkListe.length) return;
+  const i = letzter(akkListe, t + 0.1);
+  if (i === akkNr) return;
+  akkNr = i;
+  $('akk-jetzt').textContent = akkListe[i]?.name ?? '–';
+  const dann = akkListe[i + 1];
+  $('akk-dann').textContent = dann ? `dann ${dann.name}` : '';
+}
+
 function zeigeTextLauf(t, sofort = false) {
+  zeigeAkkordLauf(t);
   if (midi?.marken.length) {
     const m = letzter(midi.marken, t);
     [...$('marken').children].forEach((b, i) => b.classList.toggle('jetzt', i === m));
@@ -422,6 +481,12 @@ function zeigeTextLauf(t, sofort = false) {
 
 // Wer selbst im Text scrollt, behält für 4 Sekunden die Hand am Text
 for (const art of ['wheel', 'touchstart', 'pointerdown', 'keydown']) $('text').addEventListener(art, () => { handZeit = Date.now(); }, { passive: true });
+
+$('b-akkorde').onclick = () => {
+  akkordeAn = !akkordeAn;
+  localStorage.akkorde = akkordeAn ? 'an' : 'aus';
+  zeigeText();
+};
 
 $('b-ansicht').onclick = () => {
   akt.textAnsicht = textArt === 'karaoke' ? 'eigen' : 'karaoke';
@@ -633,7 +698,7 @@ player.setzeLautstaerke((Number($('laut').value) / 100) ** 2);
 $('weiter').checked = localStorage.weiter === '1';
 
 $('tempo').oninput = () => { akt.tempo = Number($('tempo').value); player.setzeTempo(akt.tempo / 100); zeigeWerte(); merke(); };
-$('tonart').oninput = () => { akt.tonart = Number($('tonart').value); zeigeWerte(); merke(); neueFassung(); };
+$('tonart').oninput = () => { akt.tonart = Number($('tonart').value); zeigeWerte(); merke(); neueFassung(); zeigeText(); };
 $('b-a').onclick = () => { schleife.a = player.zeit(); if (schleife.b <= schleife.a + 0.3) delete schleife.b; zeigeSchleife(); };
 $('b-b').onclick = () => {
   const t = player.zeit();
@@ -656,6 +721,7 @@ $('b-reset').onclick = () => {
   player.setzeTempo(1);
   merke();
   zeigeUeben();
+  zeigeText();
   if (midi) neueFassung();
 };
 
@@ -703,7 +769,7 @@ async function pruefeMappe() {
     const mappe = await r.json();
     if (!mappe.dateien?.length) return;
     const b = $('b-mappe');
-    const anzahl = mappe.dateien.filter((d) => !/\.(txt|lrc)$/i.test(d)).length;
+    const anzahl = mappe.dateien.filter((d) => !TEXT_ENDUNG.test(d)).length;
     b.textContent = `${mappe.name ?? 'Probentitel'} laden (${anzahl})`;
     b.hidden = false;
     // Wer die Probentitel hat, wählt seltener selbst Dateien: dann tritt dieser Knopf zurück
