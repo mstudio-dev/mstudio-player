@@ -19,6 +19,20 @@ async function gesammelt(pc) {
   });
 }
 
+/**
+ * Browser verstecken ihre Adresse im WLAN hinter einem Decknamen („…local“), den die Gegenseite per Multicast auflösen
+ * muss. Android-Handys verwerfen Multicast im WLAN aber oft (Akku sparen): Dann finden sich die Geräte nicht. Mit
+ * Kamera- oder Mikrofon-Freigabe nennen Chrome, Safari und Firefox die echte Adresse; eine Seite reicht. Die Kamera
+ * läuft dabei nur, solange die Adressen gesammelt werden, und das Bild wird nicht benutzt.
+ */
+export async function mitEchterAdresse(fn) {
+  let strom = null;
+  for (const art of [{ video: true }, { audio: true }]) {
+    try { strom = await navigator.mediaDevices?.getUserMedia(art); break; } catch { /* nicht erlaubt oder nicht vorhanden */ }
+  }
+  try { return await fn(); } finally { strom?.getTracks().forEach((t) => t.stop()); }
+}
+
 // --- Briefkasten auf dem Server (band.php) -------------------------------------------------------------------
 
 async function sende(raum, an, nachricht) {
@@ -122,7 +136,7 @@ export class Master {
   /** Ohne Internet, Schritt 1: Inhalt für den QR-Code, den der Mitleser scannt */
   async qrAngebot() {
     const id = `q${zufall()}`;
-    return packe(id, await this.angebot(id));
+    return packe(id, await mitEchterAdresse(() => this.angebot(id))); // die Kamera braucht der Master gleich ohnehin
   }
 
   /** Ohne Internet, Schritt 2: die gescannte Antwort des Mitlesers */
@@ -189,6 +203,10 @@ export class Mitleser {
   }
 
   async antworte(angebot) {
+    return mitEchterAdresse(() => this.erzeugeAntwort(angebot));
+  }
+
+  async erzeugeAntwort(angebot) {
     this.pc?.close();
     const pc = this.pc = new RTCPeerConnection(KONFIG);
     pc.ondatachannel = (e) => this.nimm(e.channel);
@@ -203,7 +221,8 @@ export class Mitleser {
   offen(ms = 20000) {
     if (this.verbunden) return Promise.resolve();
     return new Promise((ok, nein) => {
-      const uhr = setTimeout(() => nein(new Error('Die Geräte erreichen sich nicht. Sind beide im selben WLAN?')), ms);
+      const uhr = setTimeout(() => nein(new Error('Die Geräte erreichen sich nicht. Sind beide im selben WLAN? Auf diesem Gerät die Kamera-Freigabe erlauben, '
+        + 'dann finden sie sich leichter.')), ms);
       this.beiOffen = () => { clearTimeout(uhr); ok(); };
     });
   }

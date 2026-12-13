@@ -32,6 +32,7 @@ Für andere Geräte (Mitmusiker, iPad) muss die App per HTTPS auf einem Webspace
   - **Ohne Internet:** QR-Code-Tausch. Master: „Gerät per QR-Code verbinden“, Mitleser scannt, zeigt seine Antwort, Master scannt sie („Weiter: Antwort scannen“). Der Code enthält nur Zugangsdaten, Schlüssel-Fingerabdruck und Netzadressen; nach Abbruch neu verbinden
   - Gleichlauf: Der Master schickt bei jeder Änderung (Titel, Start, Sprung, Schleife, Tempo, Tonart) und sonst jede Sekunde Stelle und Uhrzeit, die Mitleser rechnen mit abgeglichener Uhr selbst weiter (im Test unter 50 ms Abstand). Bildschirm bleibt im Band-Modus an
   - Klingen sollte nur der Master: mehrere Geräte mit Ton wären hörbar versetzt
+  - Kamera-Freigabe: Browser verstecken ihre WLAN-Adresse hinter einem `….local`-Namen, den die Gegenseite per Multicast auflösen muss; Android verwirft Multicast im WLAN oft (Pixel 8 + Fritzbox: „Geräte erreichen sich nicht“). Mit Kamera- oder Mikrofon-Freigabe nennt der Browser die echte Adresse, eine Seite reicht. Darum holt sich der Mitleser beim Verbinden kurz die Freigabe (`mitEchterAdresse` in `js/band.js`, Kamera bleibt aus), der Master nur beim QR-Weg
 
 ## Aufbau
 
