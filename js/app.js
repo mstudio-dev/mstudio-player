@@ -1030,7 +1030,7 @@ function zeigeAusgabe() {
   $('da-hinweis').textContent = !midiMoeglich()
     ? 'Dieser Browser kann kein MIDI senden (iPhone und iPad können das nicht). Für ein MIDI-Gerät bitte Chrome auf Laptop oder Android nutzen.'
     : !midiGeraete ? 'Gerät per USB anschließen, dann „MIDI-Geräte suchen“.'
-      : ausgaenge.length ? 'Über das MIDI-Gerät spielt die Originaldatei mit dessen eigenen Klängen (EVS-Dateien also mit den EVS-Klängen). Tempo, Tonhöhe, Stumm/Solo und Lautstärke wirken mit. Am Gerät muss der MIDI-Eingang alle 16 Kanäle als Klangerzeuger spielen (Sequencer-/GM-Betrieb).'
+      : ausgaenge.length ? 'Über das MIDI-Gerät spielt die Originaldatei mit dessen eigenen Klängen (EVS-Dateien also mit den EVS-Klängen). Tempo, Tonhöhe, Stumm/Solo und Lautstärke wirken mit. EVS: am einfachsten per USB-C-Kabel an „USB TO HOST“. An der DIN-Buchse MIDI IN muss im EVS-Editor unter Preferences „5-pin MIDI: GM“ stehen. Empfangskanäle dort auf „All“.'
         : 'Kein MIDI-Gerät gefunden. Ist es per USB angeschlossen und eingeschaltet?';
   $('da-suchen').hidden = !midiMoeglich();
   if (midi) zeigeKanaele(), wendeMixAn();
