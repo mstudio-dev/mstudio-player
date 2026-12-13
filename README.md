@@ -33,6 +33,7 @@ Für andere Geräte (Mitmusiker, iPad) muss die App per HTTPS auf einem Webspace
   - Gleichlauf: Der Master schickt bei jeder Änderung (Titel, Start, Sprung, Schleife, Tempo, Tonart) und sonst jede Sekunde Stelle und Uhrzeit, die Mitleser rechnen mit abgeglichener Uhr selbst weiter (im Test unter 50 ms Abstand). Bildschirm bleibt im Band-Modus an
   - Klingen sollte nur der Master: mehrere Geräte mit Ton wären hörbar versetzt
   - Kamera-Freigabe: Browser verstecken ihre WLAN-Adresse hinter einem `….local`-Namen, den die Gegenseite per Multicast auflösen muss; Android verwirft Multicast im WLAN oft (Pixel 8 + Fritzbox: „Geräte erreichen sich nicht“). Mit Kamera- oder Mikrofon-Freigabe nennt der Browser die echte Adresse, eine Seite reicht. Darum holt sich der Mitleser beim Verbinden kurz die Freigabe (`mitEchterAdresse` in `js/band.js`, Kamera bleibt aus), der Master nur beim QR-Weg
+  - Android (neuere Versionen): Chrome braucht die Berechtigung fürs lokale Netzwerk („Lokales Netzwerk“ bzw. „Geräte in der Nähe“), sonst darf es keine Geräte im WLAN ansprechen (Pixel 8: erst danach verbunden). Die Fehlermeldung nennt das und zeigt die Adressen beider Seiten samt Verbindungsstand
 
 ## Aufbau
 

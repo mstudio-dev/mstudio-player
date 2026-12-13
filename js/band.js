@@ -225,8 +225,10 @@ export class Mitleser {
   offen(ms = 20000) {
     if (this.verbunden) return Promise.resolve();
     return new Promise((ok, nein) => {
-      const uhr = setTimeout(() => nein(new Error('Die Geräte erreichen sich nicht. Sind beide im selben WLAN (nicht im Gastnetz, mobile Daten aus)? '
-        + `Auf diesem Gerät die Kamera-Freigabe erlauben, dann finden sie sich leichter.\n[${this.diagnose ?? 'keine Adressen'}; `
+      const uhr = setTimeout(() => nein(new Error('Die Geräte erreichen sich nicht. Sind beide im selben WLAN (nicht im Gastnetz)? '
+        + 'Auf diesem Gerät die Kamera-Freigabe erlauben. Android: Chrome braucht außerdem den Zugriff aufs lokale Netzwerk '
+        + '(Einstellungen → Apps → Chrome → Berechtigungen → Lokales Netzwerk bzw. Geräte in der Nähe).'
+        + `\n[${this.diagnose ?? 'keine Adressen'}; `
         + `Stand: ${this.pc?.iceConnectionState ?? '–'}/${this.pc?.connectionState ?? '–'}]`)), ms);
       this.beiOffen = () => { clearTimeout(uhr); ok(); };
     });
