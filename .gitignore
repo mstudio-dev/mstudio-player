@@ -12,3 +12,6 @@ node_modules
 # Serverzugang
 deploy.env
 .htaccess.tmp
+
+# erzeugt von deploy.sh aus BAND-MODUS.md
+anleitung.html
