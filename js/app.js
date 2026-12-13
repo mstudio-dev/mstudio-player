@@ -42,7 +42,7 @@ function melde(text) {
   const ziel = $('d-band').open ? $('db-meldung') : $('meldung'); // über einem offenen Dialog wäre die Meldung verdeckt
   ziel.textContent = text;
   clearTimeout(meldeUhr);
-  meldeUhr = setTimeout(() => { ziel.textContent = ''; }, 6000);
+  meldeUhr = setTimeout(() => { ziel.textContent = ''; }, ziel.id === 'db-meldung' ? 60000 : 6000); // im Dialog in Ruhe lesen
 }
 function fehler(e, text) {
   console.error(e);

@@ -126,7 +126,7 @@ dialog form { display: grid; gap: 12px; }
 #d-band h3 { margin-top: 8px; }
 #db-code { width: 6.5em; font-size: 1.3rem; letter-spacing: .2em; text-align: center; }
 .raumcode { font-size: 3rem; font-weight: 700; letter-spacing: .25em; color: var(--akzent); font-variant-numeric: tabular-nums; line-height: 1.1; }
-#db-meldung { color: var(--akzent); font-weight: 600; }
+#db-meldung { color: var(--akzent); font-weight: 600; white-space: pre-line; overflow-wrap: anywhere; }
 #db-meldung:empty { display: none; }
 #db-qr-bild svg { display: block; width: min(100%, 360px); height: auto; margin: 0 auto; border-radius: 6px; }
 #db-kamera { display: block; width: min(100%, 420px); margin: 0 auto; border-radius: 8px; background: #000; }

@@ -5,6 +5,9 @@
 
 export const MAX_MITLESER = 3;
 const KONFIG = { iceServers: [] }; // nur das eigene Netz: kein STUN/TURN-Dienst
+/** Netzadressen aus einer Verbindungsbeschreibung, für die Fehlermeldung */
+const adressen = (sdp) => [...new Set([...(sdp ?? '').matchAll(/^a=candidate:\S+ \d+ (udp|tcp) \d+ (\S+) \d+ typ (\w+)/gim)]
+  .map(([, proto, adr, typ]) => `${adr.endsWith('.local') ? 'Deckname' : adr}${typ === 'host' ? '' : ` (${typ})`}${proto.toLowerCase() === 'tcp' ? ' tcp' : ''}`))].join(', ') || 'keine';
 const warte = (ms) => new Promise((ok) => setTimeout(ok, ms));
 const zufall = () => Math.random().toString(36).slice(2, 10);
 
@@ -214,6 +217,7 @@ export class Mitleser {
     await pc.setRemoteDescription({ type: 'offer', sdp: angebot });
     await pc.setLocalDescription(await pc.createAnswer());
     await gesammelt(pc);
+    this.diagnose = `spielendes Gerät: ${adressen(angebot)}; dieses Gerät: ${adressen(pc.localDescription.sdp)}`;
     return pc.localDescription.sdp;
   }
 
@@ -221,8 +225,9 @@ export class Mitleser {
   offen(ms = 20000) {
     if (this.verbunden) return Promise.resolve();
     return new Promise((ok, nein) => {
-      const uhr = setTimeout(() => nein(new Error('Die Geräte erreichen sich nicht. Sind beide im selben WLAN? Auf diesem Gerät die Kamera-Freigabe erlauben, '
-        + 'dann finden sie sich leichter.')), ms);
+      const uhr = setTimeout(() => nein(new Error('Die Geräte erreichen sich nicht. Sind beide im selben WLAN (nicht im Gastnetz, mobile Daten aus)? '
+        + `Auf diesem Gerät die Kamera-Freigabe erlauben, dann finden sie sich leichter.\n[${this.diagnose ?? 'keine Adressen'}; `
+        + `Stand: ${this.pc?.iceConnectionState ?? '–'}/${this.pc?.connectionState ?? '–'}]`)), ms);
       this.beiOffen = () => { clearTimeout(uhr); ok(); };
     });
   }
