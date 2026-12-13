@@ -3,6 +3,7 @@ import { Player } from './player.js';
 import { akkordText, leseZeile, istDeutsch } from './akkorde.js';
 import * as store from './store.js';
 import { Master, Mitleser, MAX_MITLESER } from './band.js';
+import { midiMoeglich, midiZugriff } from './midiaus.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, eig = {}, ...kinder) => {
@@ -39,10 +40,10 @@ const player = new Player({
 
 let meldeUhr;
 function melde(text) {
-  const ziel = $('d-band').open ? $('db-meldung') : $('meldung'); // über einem offenen Dialog wäre die Meldung verdeckt
+  const ziel = $('d-band').open ? $('db-meldung') : $('d-ausgabe').open ? $('da-meldung') : $('meldung'); // über einem offenen Dialog wäre die Meldung verdeckt
   ziel.textContent = text;
   clearTimeout(meldeUhr);
-  meldeUhr = setTimeout(() => { ziel.textContent = ''; }, ziel.id === 'db-meldung' ? 60000 : 6000); // im Dialog in Ruhe lesen
+  meldeUhr = setTimeout(() => { ziel.textContent = ''; }, ziel.id === 'meldung' ? 6000 : 60000); // im Dialog in Ruhe lesen
 }
 function fehler(e, text) {
   console.error(e);
@@ -249,7 +250,7 @@ async function waehle(t) {
   player.tempo = t.tempo / 100;
   if (midi) {
     const gm = baueGM(midi, { transpose: t.tonart, klang: t.klang });
-    player.lade('midi', { daten: gm, dauer: leseMidi(gm).dauer });
+    player.lade('midi', { daten: gm, dauer: leseMidi(gm).dauer, roh: midi, transpose: t.tonart });
   }
   else player.lade('audio', { blob: new Blob([daten], { type: t.typ || 'audio/mpeg' }) });
   $('t-name').textContent = t.name;
@@ -629,6 +630,7 @@ function zeigeKanaele() {
       } }, ...GM_GRUPPEN.map((g, i) => el('optgroup', { label: g },
         ...GM.slice(i * 8, i * 8 + 8).map((n, j) => el('option', { value: i * 8 + j, textContent: n })))));
       klang.value = progVon(c);
+      if (player.mout) { klang.disabled = true; klang.title = 'Am MIDI-Gerät spielt der Klang aus der Datei.'; }
     }
     const schalter = (text, liste) => {
       const b = el('button', { type: 'button', className: text.toLowerCase(), textContent: text, 'aria-label': `${text}: ${was}`, onclick: () => {
@@ -667,7 +669,7 @@ function neueFassung() {
   clearTimeout(fassungUhr);
   const t = akt;
   fassungUhr = setTimeout(() => {
-    if (t === akt && midi) player.ersetzeMidi(baueGM(midi, { transpose: t.tonart, klang: t.klang })).catch(fehler);
+    if (t === akt && midi) player.ersetzeMidi(baueGM(midi, { transpose: t.tonart, klang: t.klang }), t.tonart).catch(fehler);
   }, 200);
 }
 
@@ -1011,6 +1013,68 @@ $('db-qr-folgen').onclick = async () => {
     if (!abgebrochen(e)) fehler(e);
   }
 };
+
+// --- Klangausgabe: eingebaute Klänge oder MIDI-Gerät (z. B. EVS per USB) -------------------------------------
+
+let midiGeraete = null;
+function zeigeAusgabe() {
+  const name = player.mout ? localStorage.ausgang : null;
+  $('b-ausgabe').textContent = name ? `Klang: ${name}` : 'Klang: eingebaut';
+  gedrueckt($('b-ausgabe'), !!name);
+  const liste = $('da-liste');
+  const wahl = (wert, text, an) => el('label', { className: 'wahl' },
+    el('input', { type: 'radio', name: 'ausgabe', value: wert, checked: an, onchange: () => waehleAusgabe(wert) }), ` ${text}`);
+  const ausgaenge = midiGeraete ? [...midiGeraete.outputs.values()] : [];
+  liste.replaceChildren(wahl('', 'Eingebaute Klänge (General MIDI, auf diesem Gerät)', !name),
+    ...ausgaenge.map((o) => wahl(o.name, `MIDI: ${o.name}`, o.name === name)));
+  $('da-hinweis').textContent = !midiMoeglich()
+    ? 'Dieser Browser kann kein MIDI senden (iPhone und iPad können das nicht). Für ein MIDI-Gerät bitte Chrome auf Laptop oder Android nutzen.'
+    : !midiGeraete ? 'Gerät per USB anschließen, dann „MIDI-Geräte suchen“.'
+      : ausgaenge.length ? 'Über das MIDI-Gerät spielt die Originaldatei mit dessen eigenen Klängen (EVS-Dateien also mit den EVS-Klängen). Tempo, Tonhöhe, Stumm/Solo und Lautstärke wirken mit. Am Gerät muss der MIDI-Eingang alle 16 Kanäle als Klangerzeuger spielen (Sequencer-/GM-Betrieb).'
+        : 'Kein MIDI-Gerät gefunden. Ist es per USB angeschlossen und eingeschaltet?';
+  $('da-suchen').hidden = !midiMoeglich();
+  if (midi) zeigeKanaele(), wendeMixAn();
+}
+
+async function sucheMidi() {
+  midiGeraete = await midiZugriff();
+  midiGeraete.onstatechange = (e) => {
+    if (e.port.type === 'output' && e.port.name === localStorage.ausgang && e.port.state === 'disconnected' && player.mout) {
+      melde(`MIDI-Gerät „${e.port.name}“ getrennt. Es spielen wieder die eingebauten Klänge.`);
+      player.setzeAusgang(null);
+      zeigePlay();
+    }
+    zeigeAusgabe();
+  };
+}
+
+function waehleAusgabe(name) {
+  const aus = name && midiGeraete ? [...midiGeraete.outputs.values()].find((o) => o.name === name) : null;
+  if (name && !aus) { melde(`MIDI-Gerät „${name}“ nicht gefunden.`); return; }
+  player.setzeAusgang(aus);
+  if (name) localStorage.ausgang = name; else delete localStorage.ausgang;
+  zeigePlay();
+  zeigeAusgabe();
+}
+
+$('b-ausgabe').onclick = () => { zeigeAusgabe(); $('d-ausgabe').showModal(); };
+$('da-schliessen').onclick = () => $('d-ausgabe').close();
+$('da-suchen').onclick = async () => {
+  try { await sucheMidi(); } catch (e) { fehler(e, e.name === 'SecurityError' || e.name === 'NotAllowedError' ? 'MIDI ist für diese Seite nicht erlaubt. Bitte in den Einstellungen des Browsers freigeben.' : undefined); }
+  zeigeAusgabe();
+};
+// gewähltes Gerät beim Start wieder nehmen (ohne Nachfrage, wenn der Browser MIDI schon erlaubt hat)
+if (localStorage.ausgang && midiMoeglich()) {
+  (async () => {
+    try {
+      await sucheMidi();
+      const aus = [...midiGeraete.outputs.values()].find((o) => o.name === localStorage.ausgang);
+      if (aus) player.setzeAusgang(aus);
+      else melde(`MIDI-Gerät „${localStorage.ausgang}“ ist nicht angeschlossen. Es spielen die eingebauten Klänge.`);
+    } catch { /* nicht erlaubt: eingebaute Klänge */ }
+    zeigeAusgabe();
+  })();
+}
 
 // --- Probentitel vom Server (Ordner mappe/ neben der App, siehe deploy.sh) ----------------------
 

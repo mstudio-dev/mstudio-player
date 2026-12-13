@@ -1,7 +1,7 @@
 // App-Dateien: zuerst Netz, offline aus dem Speicher. vendor/ ändert sich nie: zuerst Speicher.
-const APP = 'abspieler-app-14';
+const APP = 'abspieler-app-15';
 const VENDOR = 'abspieler-vendor-1'; // nur hochzählen, wenn sich eine Datei in vendor/ ändert (neue werden so nachgeladen)
-const APP_DATEIEN = ['./', 'app.css', 'js/app.js', 'js/midi.js', 'js/player.js', 'js/store.js', 'js/yamaha.js', 'js/evs.js', 'js/akkorde.js', 'js/band.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/logo-mstudio.png', 'favicon.ico'];
+const APP_DATEIEN = ['./', 'app.css', 'js/app.js', 'js/midi.js', 'js/player.js', 'js/store.js', 'js/yamaha.js', 'js/evs.js', 'js/akkorde.js', 'js/band.js', 'js/midiaus.js', 'manifest.webmanifest', 'icons/icon.svg', 'icons/icon-192.png', 'icons/logo-mstudio.png', 'favicon.ico'];
 const VENDOR_DATEIEN = ['vendor/spessasynth.js', 'vendor/spessasynth_processor.min.js', 'vendor/GeneralUserGS.sf3', 'vendor/qrcode.js', 'vendor/jsqr.js'];
 
 self.addEventListener('install', (e) => e.waitUntil((async () => {

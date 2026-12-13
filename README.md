@@ -26,6 +26,7 @@ Für andere Geräte (Mitmusiker, iPad) muss die App per HTTPS auf einem Webspace
 - Üben: Tempo 50–130 % (Audio ohne Tonhöhenänderung), Tonhöhe ±12 Halbtöne (nur MIDI), Schleife A–B
 - Instrumente (nur MIDI): Stumm, Solo, Lautstärke und Klang je Kanal, „Nur Bass + Schlagzeug“
 - Einstellungen werden je Titel gespeichert. Gleicher Dateiname mit neuem Inhalt → neue Fassung, Einstellungen bleiben
+- **Klangausgabe** (Knopf „Klang: …“): eingebaute Klänge oder ein MIDI-Gerät (z. B. das EVS) per USB-Kabel oder USB-MIDI-Interface an MIDI IN. Dann geht die Originaldatei unverändert ans Gerät (EVS-Dateien mit EVS-Bänken klingen also mit den EVS-Klängen), `js/midiaus.js` plant die Ereignisse 120 ms voraus mit Zeitstempel (Test über ALSA „Midi Through“: Abweichung unter 2 ms, alle Noten richtig). Beim Springen werden SysEx, Bank/Programm, Regler und Pitch Bend bis zur Stelle nachgeschickt. Tonhöhe (ohne Schlagzeugkanal 10), Tempo, Stumm/Solo und Lautstärke (über CC 7) wirken mit, der Klang je Kanal nicht. Geht über Web MIDI: Chrome/Edge auf Laptop und Android, **nicht auf iPhone/iPad**. Die Wahl bleibt gespeichert; wird das Gerät abgezogen, spielt der Player eingebaut weiter
 - Tasten: Leertaste Start/Pause, Pfeil links/rechts 5 Sekunden
 - **Band-Modus** (Knopf „Band“, Anleitung für die Band: [BAND-MODUS.md](BAND-MODUS.md); `deploy.sh` macht daraus `anleitung.html`, im Band-Dialog als „Anleitung“ verlinkt): ein Gerät spielt, bis zu drei weitere zeigen Titel, Text, Akkorde (mit derselben Transposition) und Liedteile synchron dazu, ohne Ton. Die Mitleser lassen sich nicht bedienen (kein Start, kein Sprung, kein Üben), „Eigenen Text zeigen“ und „Akkorde ausblenden“ gehen weiter. Alle Geräte im selben WLAN, die Titel auf jedem Gerät geladen (Abgleich über den Dateinamen)
   - **Mit Internet:** Der Master zeigt einen vierstelligen Code, die Mitleser geben ihn ein. Die Verbindungsdaten laufen einmal über `band.php` (Briefkasten im Temp-Ordner des Servers, hinter dem Band-Passwort, verfällt nach 10 Minuten), danach direkt im WLAN (WebRTC-Datenkanal, ohne STUN/TURN). Code und Rolle bleiben gespeichert: Nach Neuladen oder Abbruch finden sich die Geräte von selbst wieder
@@ -45,6 +46,7 @@ Für andere Geräte (Mitmusiker, iPad) muss die App per HTTPS auf einem Webspace
     js/yamaha.js           erzeugt: Yamaha-Voice -> GM-Programm
     js/evs.js              erzeugt: EVS-Bank/Programm -> GM-Programm (Dateien aus midi-evs/ und hoervergleich/mfo/)
     js/store.js            Speicher im Browser
+    js/midiaus.js          MIDI-Ausgang an ein Gerät (Web MIDI, vorausgeplant, Nachholen beim Springen)
     js/band.js             Band-Modus: Verbindung (WebRTC, Raumcode über band.php oder QR-Code), Uhrabgleich
     band.php               Vermittlung für den Raumcode (nur Verbindungsaufbau)
     sw.js                  Offline-Betrieb
@@ -61,4 +63,4 @@ Für andere Geräte (Mitmusiker, iPad) muss die App per HTTPS auf einem Webspace
 
 ## Noch nicht drin
 
-MIDI-Ausgang an ein echtes Gerät (EVS), Fußschalter, mehrere Setlists.
+Test des MIDI-Ausgangs am echten EVS, Fußschalter, mehrere Setlists.

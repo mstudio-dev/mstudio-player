@@ -1,5 +1,6 @@
 // Spielt MIDI (über die eingebauten GM-Klänge) und Audio mit einer gemeinsamen Bedienung.
 import { WorkletSynthesizer, Sequencer } from '../vendor/spessasynth.js';
+import { MidiAus } from './midiaus.js';
 
 export class Player {
   constructor({ beiEnde, beiStatus }) {
@@ -8,6 +9,9 @@ export class Player {
     this.art = null;
     this.laeuft = false;
     this.fern = null; // Band-Modus, Mitleser: {pos, seit, tempo, spielt, jetzt()} vom Master, kein Ton
+    this.mout = null; // MIDI-Ausgang an ein Gerät (z. B. EVS) statt eingebauter Klänge
+    this.roh = null;  // gelesene Originaldatei für den MIDI-Ausgang
+    this.transpose = 0;
     this.dauer = 0;
     this.tempo = 1;
     this.lautstaerke = 1;
@@ -68,7 +72,20 @@ export class Player {
     return this.klaenge;
   }
 
-  /** midi: {daten, dauer} – audio: {blob} */
+  get perMidi() { return !!this.mout && this.art === 'midi'; }
+
+  /** MIDI-Gerät (Web-MIDI-Ausgang) statt eingebauter Klänge; null: wieder eingebaut */
+  setzeAusgang(aus) {
+    if (this.laeuft) this.pause();
+    this.mout?.halt();
+    this.mout = aus ? new MidiAus(aus, { beiEnde: () => { if (this.perMidi && this.laeuft) this.ende(); } }) : null;
+    if (this.mout) {
+      if (this.roh) this.mout.lade(this.roh, this.transpose);
+      this.mout.setzeMix(this.mix, this.lautstaerke);
+    }
+  }
+
+  /** midi: {daten, dauer, roh, transpose} – audio: {blob} */
   lade(art, quelle) {
     this.stopp();
     this.auftrag++;
@@ -81,6 +98,9 @@ export class Player {
       this.midi = quelle.daten;
       this.dauer = quelle.dauer;
       this.geladen = null;
+      this.roh = quelle.roh ?? null;
+      this.transpose = quelle.transpose ?? 0;
+      if (this.mout && this.roh) this.mout.lade(this.roh, this.transpose);
     } else {
       this.dauer = 0;
       this.url = URL.createObjectURL(quelle.blob);
@@ -91,9 +111,17 @@ export class Player {
   }
 
   /** Neue MIDI-Fassung (Tonart, Klang) an gleicher Stelle weiterspielen */
-  async ersetzeMidi(daten) {
+  async ersetzeMidi(daten, transpose = this.transpose) {
     this.midi = daten;
     this.geladen = null;
+    if (this.mout && this.roh) {
+      const t = this.zeit(), lief = this.perMidi && this.laeuft;
+      this.transpose = transpose;
+      this.mout.lade(this.roh, transpose);
+      if (lief) this.mout.start(t, this.tempo);
+      return;
+    }
+    this.transpose = transpose;
     if (this.laeuft) {
       const t = this.zeit();
       this.seq.pause();
@@ -116,6 +144,11 @@ export class Player {
   async play() {
     const nr = ++this.auftrag;
     if (this.fern) return;
+    if (this.perMidi) {
+      this.mout.start(this.pos, this.tempo);
+      this.spielt = true;
+      return;
+    }
     await this.weckeTon();
     if (this.art === 'audio') {
       this.audio.playbackRate = this.tempo;
@@ -138,6 +171,7 @@ export class Player {
     if (!this.laeuft) return;
     this.pos = this.zeit();
     this.spielt = false;
+    if (this.perMidi) { this.mout.halt(); return; }
     if (this.art === 'audio') this.audio.pause();
     else { this.seq.pause(); this.synth.stopAll(); }
   }
@@ -153,7 +187,7 @@ export class Player {
       return Math.max(0, Math.min(t, this.dauer || t));
     }
     if (!this.spielt) return this.pos;
-    const t = this.art === 'audio' ? this.audio.currentTime : this.seq.currentTime;
+    const t = this.art === 'audio' ? this.audio.currentTime : this.perMidi ? this.mout.zeit() : this.seq.currentTime;
     return Math.max(0, Math.min(t, this.dauer || t));
   }
 
@@ -161,23 +195,27 @@ export class Player {
     t = Math.max(0, Math.min(t, Math.max(0, this.dauer - 0.05)));
     this.pos = t;
     if (this.art === 'audio' && this.audio.readyState > 0) this.audio.currentTime = t;
+    else if (this.perMidi) { if (this.laeuft) this.mout.start(t, this.tempo); }
     else if (this.art === 'midi' && this.laeuft) this.seq.currentTime = t;
   }
 
   setzeTempo(v) {
     this.tempo = v;
+    this.mout?.setzeTempo(v);
     if (this.art === 'audio') this.audio.playbackRate = this.audio.defaultPlaybackRate = v;
     else if (this.seq && this.geladen) this.seq.playbackRate = v;
   }
 
   setzeLautstaerke(v) {
     this.lautstaerke = v;
+    this.mout?.setzeMix(this.mix, v);
     this.master?.gain.setTargetAtTime(v, this.ctx.currentTime, 0.02);
   }
 
   /** mix: [{k, laut, stumm}] */
   setzeMix(mix) {
     this.mix = mix;
+    this.mout?.setzeMix(mix, this.lautstaerke);
     this.wendeMixAn();
   }
 

@@ -1,0 +1,155 @@
+// MIDI-Ausgang: spielt die Originaldatei (z. B. EVS-Fassung) über ein MIDI-Gerät statt über die eingebauten Klänge.
+// Die Ereignisse gehen mit Zeitstempel etwas im Voraus an Web MIDI, das Betriebssystem sendet sie dann pünktlich
+// (kein Schwanken durch die Oberfläche). Beim Springen und Pausieren gehen alle Noten aus; beim Start mitten im Titel
+// werden Klänge, Regler und SysEx bis zu dieser Stelle nachgeschickt.
+
+const VORLAUF = 0.12;      // Sekunden, die im Voraus übergeben werden
+const TAKT = 20;           // ms zwischen zwei Planungsrunden
+const DATENREGLER = new Set([6, 38, 96, 97, 98, 99, 100, 101]); // RPN/NRPN: Reihenfolge zählt, nichts zusammenfassen
+
+export const midiMoeglich = () => typeof navigator.requestMIDIAccess === 'function';
+
+let zugriff = null;
+/** Zugriff auf die MIDI-Geräte (fragt beim ersten Mal; SysEx für Reset und Einstellungen der Datei) */
+export async function midiZugriff() {
+  if (!midiMoeglich()) throw new Error('Dieser Browser kann kein MIDI senden. iPhone und iPad können das nicht; bitte Chrome auf Laptop oder Android nutzen.');
+  zugriff ??= navigator.requestMIDIAccess({ sysex: true }).catch((e) => { zugriff = null; throw e; });
+  return zugriff;
+}
+
+export class MidiAus {
+  constructor(ausgang, { beiEnde }) {
+    this.aus = ausgang;
+    this.beiEnde = beiEnde;
+    this.ev = [];
+    this.laeuft = false;
+    this.transpose = 0;
+    this.mix = new Map();   // Kanal -> {stumm, laut}
+    this.gesamt = 1;        // Lautstärke-Regler des Players
+    this.cc7 = new Array(16).fill(100);
+    this.klingt = new Set(); // k * 128 + Note
+  }
+
+  /** m: gelesene Originaldatei (leseMidi) */
+  lade(m, transpose = 0) {
+    this.halt();
+    this.m = m;
+    this.transpose = transpose;
+    this.ev = m.events.filter((e) => e.art || (e.sysex && e.d.length && e.d[e.d.length - 1] === 0xf7)).map((e) => ({ e, t: m.sek(e.tick) }));
+    this.ende = this.ev.length ? this.ev[this.ev.length - 1].t : 0;
+  }
+
+  /** Stelle im Titel (Sekunden der Originaldatei) */
+  zeit() {
+    if (!this.laeuft) return this.pos0 ?? 0;
+    return Math.max(0, this.pos0 + (performance.now() - this.t0) / 1000 * this.rate);
+  }
+
+  start(pos, rate) {
+    this.halt();
+    this.rate = rate;
+    // Zustand bis zur Startstelle nachschicken, Noten erst danach
+    const vorher = this.zustandBis(pos);
+    const jetzt = performance.now();
+    for (const e of vorher) this.sende(e, jetzt);
+    this.pos0 = pos;
+    this.t0 = jetzt + 40 + vorher.length * 0.4; // Zeit fürs Nachschicken (DIN-MIDI: ca. 1 ms je Meldung)
+    let i = 0;
+    while (i < this.ev.length && this.ev[i].t < pos) i++;
+    this.i = i;
+    this.bisGeplant = pos;
+    this.laeuft = true;
+    this.plane();
+    this.uhr = setInterval(() => this.plane(), TAKT);
+  }
+
+  plane() {
+    const bis = Math.max(this.bisGeplant, this.zeit() + VORLAUF * this.rate);
+    this.bisGeplant = bis;
+    while (this.i < this.ev.length && this.ev[this.i].t <= bis) {
+      const { e, t } = this.ev[this.i++];
+      this.sende(e, this.t0 + (t - this.pos0) / this.rate * 1000);
+    }
+    if (this.i >= this.ev.length && this.zeit() > this.ende + 0.3) {
+      this.halt();
+      this.beiEnde?.();
+    }
+  }
+
+  halt() {
+    if (this.laeuft) this.pos0 = this.zeit();
+    clearInterval(this.uhr);
+    this.laeuft = false;
+    this.aus.clear?.(); // noch nicht gesendete Ereignisse verwerfen (wo der Browser das kann)
+    this.alleAus();
+    // was schon im Voraus übergeben war, kommt evtl. noch: danach sicherheitshalber noch einmal alles aus
+    setTimeout(() => { if (!this.laeuft) this.alleAus(); }, VORLAUF * 1000 + 30);
+  }
+
+  alleAus() {
+    try {
+      for (const n of this.klingt) this.aus.send([0x80 | (n >> 7), n & 127, 0]);
+      this.klingt.clear();
+      for (let k = 0; k < 16; k++) { this.aus.send([0xb0 | k, 64, 0]); this.aus.send([0xb0 | k, 123, 0]); }
+    } catch { /* Gerät getrennt */ }
+  }
+
+  setzeTempo(rate) {
+    if (this.laeuft) { // nahtlos: ab der Stelle, bis zu der schon gesendet ist, im neuen Tempo weiter
+      this.t0 += (this.bisGeplant - this.pos0) / this.rate * 1000;
+      this.pos0 = this.bisGeplant;
+    }
+    this.rate = rate;
+  }
+
+  /** mix: [{k, stumm, laut}], gesamt: Lautstärke des Players (0–1) */
+  setzeMix(mix, gesamt = this.gesamt) {
+    this.mix = new Map(mix.map((x) => [x.k, x]));
+    this.gesamt = gesamt;
+    if (!this.laeuft) return;
+    try {
+      for (let k = 0; k < 16; k++) this.aus.send([0xb0 | k, 7, this.lautVon(k, this.cc7[k])]);
+      for (const n of [...this.klingt]) if (this.mix.get(n >> 7)?.stumm) { this.aus.send([0x80 | (n >> 7), n & 127, 0]); this.klingt.delete(n); }
+    } catch { /* Gerät getrennt */ }
+  }
+
+  lautVon(k, wert) { return Math.max(0, Math.min(127, Math.round(wert * (this.mix.get(k)?.laut ?? 1) * this.gesamt))); }
+
+  sende(e, zeit) {
+    let msg;
+    if (e.sysex) msg = [0xf0, ...e.d];
+    else {
+      const st = (e.art << 4) | e.k;
+      if (e.art === 12 || e.art === 13) msg = [st, e.a];
+      else {
+        let a = e.a, v = e.v;
+        if ((e.art === 8 || e.art === 9 || e.art === 10) && !this.m.drums.has(e.k)) {
+          a += this.transpose;
+          if (a < 0 || a > 127) return;
+        }
+        if (e.art === 9 && v > 0) {
+          if (this.mix.get(e.k)?.stumm) return;
+          this.klingt.add(e.k * 128 + a);
+        } else if (e.art === 8 || e.art === 9) this.klingt.delete(e.k * 128 + a);
+        if (e.art === 11 && a === 7) { this.cc7[e.k] = v; v = this.lautVon(e.k, v); }
+        msg = [st, a, v];
+      }
+    }
+    try { this.aus.send(msg, zeit); } catch (f) { console.warn('MIDI', f); }
+  }
+
+  /** Was bis zur Stelle pos eingestellt wurde, ohne Noten: SysEx, Bank/Programm, letzte Reglerwerte, Pitch Bend */
+  zustandBis(pos) {
+    const behalten = [], letzte = new Map();
+    for (let i = 0; i < this.ev.length && this.ev[i].t < pos; i++) {
+      const { e } = this.ev[i];
+      if (e.sysex) behalten.push(i);
+      else if (e.art === 11) {
+        if (DATENREGLER.has(e.a)) behalten.push(i);
+        else if (e.a !== 64 && e.a !== 123 && e.a !== 120) letzte.set(`c${e.k}:${e.a}`, i); // kein Haltepedal mitten im Titel
+      } else if (e.art === 12) letzte.set(`p${e.k}`, i);
+      else if (e.art === 14) letzte.set(`b${e.k}`, i);
+    }
+    return [...behalten, ...letzte.values()].sort((x, y) => x - y).map((i) => this.ev[i].e);
+  }
+}

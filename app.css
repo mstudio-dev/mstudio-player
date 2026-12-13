@@ -130,7 +130,16 @@ dialog form { display: grid; gap: 12px; }
 #db-meldung:empty { display: none; }
 #db-qr-bild svg { display: block; width: min(100%, 360px); height: auto; margin: 0 auto; border-radius: 6px; }
 #db-kamera { display: block; width: min(100%, 420px); margin: 0 auto; border-radius: 8px; background: #000; }
-#b-band[aria-pressed=true] { border-color: var(--akzent); color: var(--akzent); }
+#b-band[aria-pressed=true], #b-ausgabe[aria-pressed=true] { border-color: var(--akzent); color: var(--akzent); }
+#d-ausgabe { display: none; gap: 12px; }
+#d-ausgabe[open] { display: grid; }
+#d-ausgabe fieldset { border: 0; padding: 0; margin: 0; }
+#da-liste { display: grid; gap: 6px; }
+#da-liste .wahl { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 10px; border: 1px solid var(--linie); border-radius: 8px; cursor: pointer; }
+#da-liste .wahl:has(input:checked) { border-color: var(--akzent); }
+#da-liste input { accent-color: var(--akzent); width: 20px; height: 20px; }
+#da-meldung { color: var(--akzent); font-weight: 600; white-space: pre-line; }
+#da-meldung:empty { display: none; }
 /* Mitleser: nur ansehen, keine Wiedergabe, kein Üben */
 body.folgt :is(#p-ueben, #reiter [data-zu=ueben], #b-klopfen, #b-text, #transport .zeile-knoepfe :is(button, .laut, .weiter)) { display: none !important; }
 #meldung { pointer-events: none; position: fixed; left: 50%; top: calc(16px + env(safe-area-inset-top)); transform: translateX(-50%); width: max-content; max-width: 92vw; background: var(--text); color: #14201c; border-radius: 10px; padding: 12px 18px; z-index: 5; white-space: pre-line; }

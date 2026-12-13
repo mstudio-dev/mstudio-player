@@ -27,6 +27,7 @@
         <button type="button" class="haupt" id="b-dateien">Dateien auswählen</button>
         <button type="button" id="b-ordnen" aria-pressed="false" hidden>Liste bearbeiten</button>
         <button type="button" id="b-band" aria-pressed="false">Band</button>
+        <button type="button" id="b-ausgabe" aria-pressed="false">Klang: eingebaut</button>
       </div>
       <input type="file" id="dateien" multiple hidden>
     </div>
@@ -180,6 +181,17 @@
     <button type="button" id="db-beenden" hidden>Band-Modus beenden</button>
     <a class="knopf" href="anleitung.html" target="_blank" rel="noopener">Anleitung</a>
     <button type="button" id="db-schliessen">Schließen</button>
+  </div>
+</dialog>
+
+<dialog id="d-ausgabe" aria-labelledby="da-h">
+  <h2 id="da-h">Klangausgabe</h2>
+  <fieldset><legend class="vh">Ausgabe wählen</legend><div id="da-liste"></div></fieldset>
+  <p id="da-hinweis" class="hinweis" aria-live="polite"></p>
+  <p id="da-meldung" role="alert"></p>
+  <div class="knoepfe">
+    <button type="button" id="da-suchen">MIDI-Geräte suchen</button>
+    <button type="button" id="da-schliessen">Schließen</button>
   </div>
 </dialog>
 
