@@ -70,6 +70,7 @@ EVS_HAND = {  # (CC0, Programm 0-basiert): GM – Klänge, die der Nutzer im MFO
     (72, 50): 48,                                   # E51 Symphony
     (74, 84): 90,                                   # G85 Polysynth2
     (10, 2): 1,                                     # C3 Latin (Klavier-Backbeat in Hey Amigo Charly)
+    (73, 50): 49,                                   # F51 Octastrings2 (Streicher in Mit 66 Jahren)
 }
 ordner = Path(sys.argv[1]).resolve().parent
 evs = {f'{a}:{b}': g for (a, b), g in EVS_HAND.items()}
