@@ -75,4 +75,4 @@ sed "s#@DEST@#$DEST#" server/htaccess > .htaccess.tmp
 rsync -tvz $DRY --chmod=F644 -e "$SSH" .htaccess.tmp "$REMOTE:$DEST/.htaccess"
 rm -f .htaccess.tmp
 
-[[ -n "$DRY" ]] && echo && echo "Probelauf – nichts übertragen. Zum Hochladen: ./deploy.sh --live"
+if [[ -n "$DRY" ]]; then echo; echo "Probelauf – nichts übertragen. Zum Hochladen: ./deploy.sh --live"; fi
