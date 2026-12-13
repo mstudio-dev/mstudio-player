@@ -158,8 +158,9 @@ function analysiere(m) {
         if (a) akkorde.push({ t: m.sek(e.tick), a });
       }
       if (e.meta === 6) {
-        const name = leseText(e.d).replace(/^\d+@/, '').replace(/:+\s*$/, '').trim();
-        if (name) marken.push({ t: m.sek(e.tick), name });
+        // "Bridge: ..." (Wiederholung im Original) -> "Bridge"; Yamaha-Sprungpunkte "SPJ-01" ohne Liedteil-Namen weglassen
+        const name = leseText(e.d).replace(/^\d+@/, '').replace(/\s*:[\s.…]*$/, '').trim();
+        if (name && !/^SPJ-?\d*$/i.test(name)) marken.push({ t: m.sek(e.tick), name });
       }
     } else if (e.art === 11 && e.a === 0) {
       msb[e.k] = e.v;
