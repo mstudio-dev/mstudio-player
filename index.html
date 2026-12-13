@@ -26,6 +26,7 @@
         <a class="knopf" id="b-textheft" target="_blank" rel="noopener" hidden>Textheft (PDF)</a>
         <button type="button" class="haupt" id="b-dateien">Dateien auswählen</button>
         <button type="button" id="b-ordnen" aria-pressed="false" hidden>Liste bearbeiten</button>
+        <button type="button" id="b-band" aria-pressed="false">Band</button>
       </div>
       <input type="file" id="dateien" multiple hidden>
     </div>
@@ -143,6 +144,41 @@
     <input type="text" id="dn-feld" required autocomplete="off">
     <div class="knoepfe"><button value="ok" class="haupt">Speichern</button><button value="nein" formnovalidate>Abbrechen</button></div>
   </form>
+</dialog>
+
+<dialog id="d-band" aria-labelledby="db-h">
+  <h2 id="db-h">Band-Modus</h2>
+  <div id="db-start">
+    <p class="hinweis">Ein Gerät spielt, bis zu drei weitere zeigen Text, Akkorde und Liedteile synchron dazu, ohne Ton. Alle Geräte im selben WLAN, die Titel auf jedem Gerät geladen.</p>
+    <div class="knoepfe"><button type="button" id="db-master" class="haupt">Dieses Gerät spielt</button></div>
+    <h3>Mitlesen</h3>
+    <label for="db-code">Code vom spielenden Gerät</label>
+    <div class="knoepfe">
+      <input type="text" id="db-code" inputmode="numeric" pattern="[0-9]{4}" maxlength="4" autocomplete="off" size="5">
+      <button type="button" id="db-folgen" class="haupt">Mitlesen</button>
+    </div>
+    <p><button type="button" id="db-qr-folgen">Ohne Internet: QR-Code scannen</button></p>
+  </div>
+  <div id="db-leitet" hidden>
+    <p id="db-online" aria-live="polite"></p>
+    <p id="db-raum" class="raumcode" hidden></p>
+    <p id="db-anzahl" aria-live="polite"></p>
+    <p><button type="button" id="db-qr-master">Gerät per QR-Code verbinden</button></p>
+  </div>
+  <div id="db-liest" hidden>
+    <p id="db-liest-text" aria-live="polite"></p>
+  </div>
+  <div id="db-qr" hidden>
+    <p id="db-qr-schritt" aria-live="polite"></p>
+    <div id="db-qr-bild"></div>
+    <video id="db-kamera" playsinline muted hidden></video>
+    <p><button type="button" id="db-qr-weiter" class="haupt" hidden></button></p>
+  </div>
+  <p id="db-meldung" role="alert"></p>
+  <div class="knoepfe">
+    <button type="button" id="db-beenden" hidden>Band-Modus beenden</button>
+    <button type="button" id="db-schliessen">Schließen</button>
+  </div>
 </dialog>
 
 <div id="meldung" role="alert"></div>

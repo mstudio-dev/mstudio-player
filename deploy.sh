@@ -69,7 +69,7 @@ DRY="--dry-run"
 rsync -rtvz $DRY --delete --chmod=D755,F644 -e "$SSH" \
   --include='/index.html' --include='/app.css' --include='/sw.js' --include='/manifest.webmanifest' --include='/favicon.ico' \
   --include='/js/***' --include='/vendor/***' --include='/icons/***' --include='/mappe/***' --include='/uebung/***' \
-  --include='/.htpasswd' --exclude='*' \
+  --include='/band.php' --include='/.htpasswd' --exclude='*' \
   ./ "$REMOTE:$DEST/"
 sed "s#@DEST@#$DEST#" server/htaccess > .htaccess.tmp
 rsync -tvz $DRY --chmod=F644 -e "$SSH" .htaccess.tmp "$REMOTE:$DEST/.htaccess"

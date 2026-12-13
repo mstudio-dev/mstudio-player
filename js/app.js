@@ -2,6 +2,7 @@ import { leseMidi, baueGM, GM, GM_GRUPPEN } from './midi.js';
 import { Player } from './player.js';
 import { akkordText, leseZeile, istDeutsch } from './akkorde.js';
 import * as store from './store.js';
+import { Master, Mitleser, MAX_MITLESER } from './band.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, eig = {}, ...kinder) => {
@@ -38,9 +39,10 @@ const player = new Player({
 
 let meldeUhr;
 function melde(text) {
-  $('meldung').textContent = text;
+  const ziel = $('d-band').open ? $('db-meldung') : $('meldung'); // über einem offenen Dialog wäre die Meldung verdeckt
+  ziel.textContent = text;
   clearTimeout(meldeUhr);
-  meldeUhr = setTimeout(() => { $('meldung').textContent = ''; }, 6000);
+  meldeUhr = setTimeout(() => { ziel.textContent = ''; }, 6000);
 }
 function fehler(e, text) {
   console.error(e);
@@ -175,7 +177,7 @@ function zeigeListe() {
   $('b-ordnen').hidden = !titel.length;
   $('leer').hidden = titel.length > 0;
   $('liste').replaceChildren(...titel.map((t, i) => {
-    const b = el('button', { type: 'button', className: 'titel', onclick: () => waehle(t).then(() => player.play()).then(nachStart).catch(fehler) },
+    const b = el('button', { type: 'button', className: 'titel', onclick: () => (folgt() ? melde(LESEN) : waehle(t).then(() => player.play()).then(nachStart).catch(fehler)) },
       el('span', { textContent: t.name }), el('small', { textContent: t.art === 'midi' ? `MIDI ${t.herkunft ?? ''}`.trim() : 'Audio',
         title: { GM: 'reines General MIDI', GS: 'Roland GS: passt am besten zu den eingebauten Klängen', Yamaha: 'Yamaha: Klänge werden auf GM umgesetzt', EVS: 'EVS-Mischung: Klänge werden auf GM umgesetzt' }[t.herkunft] ?? '' }));
     b.setAttribute('aria-current', String(t === akt));
@@ -258,6 +260,7 @@ async function waehle(t) {
 }
 
 async function wechsle(schritt, spielen = player.spielt) {
+  if (folgt()) return;
   const t = titel[titel.indexOf(akt) + schritt];
   if (!t) return;
   try {
@@ -269,7 +272,7 @@ async function wechsle(schritt, spielen = player.spielt) {
 // --- Wiedergabe ------------------------------------------------------------------------
 
 async function playPause() {
-  if (!akt) return;
+  if (!akt || folgt()) return;
   if (player.spielt) { player.pause(); gibBildschirmFrei(); zeigePlay(); return; }
   try { await player.play(); nachStart(); } catch (e) {
     if (e.name !== 'AbortError') fehler(e, e.name === 'NotSupportedError' ? 'Dieses Audioformat kann der Browser nicht abspielen.' : undefined);
@@ -288,9 +291,9 @@ function zeigePlay() {
 
 function zeigeKnoepfe() {
   const i = titel.indexOf(akt);
-  for (const id of ['b-play', 'b-stopp', 'pos', 'b-text', 'b-reset']) $(id).disabled = !akt;
-  $('b-zurueck').disabled = i <= 0;
-  $('b-vor').disabled = i < 0 || i >= titel.length - 1;
+  for (const id of ['b-play', 'b-stopp', 'pos', 'b-text', 'b-reset']) $(id).disabled = !akt || folgt();
+  $('b-zurueck').disabled = i <= 0 || folgt();
+  $('b-vor').disabled = i < 0 || i >= titel.length - 1 || folgt();
 }
 
 let textZeile = -1;
@@ -308,6 +311,7 @@ function zeigeZeit() {
 }
 
 setInterval(() => {
+  bandTakt();
   if (!player.spielt) return;
   if (schleife.b && !zieht && player.zeit() >= schleife.b) player.springe(schleife.a ?? 0);
   zeigeZeit();
@@ -317,8 +321,8 @@ let sperre;
 async function haltBildschirmWach() {
   try { sperre ??= await navigator.wakeLock?.request('screen'); sperre?.addEventListener('release', () => { sperre = null; }, { once: true }); } catch { /* nicht möglich: egal */ }
 }
-function gibBildschirmFrei() { sperre?.release(); sperre = null; }
-document.addEventListener('visibilitychange', () => { if (!document.hidden && player.spielt) haltBildschirmWach(); });
+function gibBildschirmFrei() { if (band) return; sperre?.release(); sperre = null; } // im Band-Modus bleibt der Bildschirm an
+document.addEventListener('visibilitychange', () => { if (!document.hidden && (player.spielt || band)) haltBildschirmWach(); });
 
 // --- Liedtext ------------------------------------------------------------------------------
 
@@ -421,7 +425,7 @@ function zeigeText() {
   zeigeTextLauf(player.zeit(), true);
 }
 
-function springeZu(t) { player.springe(t); zeigeZeit(); }
+function springeZu(t) { if (folgt()) return; player.springe(t); zeigeZeit(); }
 
 const letzter = (liste, t) => { let i = -1; while (i + 1 < liste.length && liste[i + 1].t <= t + 0.05) i++; return i; };
 
@@ -682,7 +686,7 @@ $('dateien').onchange = async (e) => { const f = [...e.target.files]; e.target.v
 $('b-ordnen').onclick = () => { gedrueckt($('b-ordnen'), $('b-ordnen').getAttribute('aria-pressed') !== 'true'); zeigeListe(); };
 
 $('b-play').onclick = playPause;
-$('b-stopp').onclick = () => { player.stopp(); gibBildschirmFrei(); zeigePlay(); zeigeZeit(); };
+$('b-stopp').onclick = () => { if (folgt()) return; player.stopp(); gibBildschirmFrei(); zeigePlay(); zeigeZeit(); };
 $('b-vor').onclick = () => wechsle(1);
 $('b-zurueck').onclick = () => wechsle(-1);
 
@@ -760,6 +764,254 @@ addEventListener('drop', (e) => {
   nimmAuf([...e.dataTransfer.files]);
 });
 
+// --- Band-Modus: ein Gerät spielt, bis zu drei lesen mit (Verbindung in js/band.js) ----------------------
+
+let band = null; // Master oder Mitleser
+const folgt = () => band instanceof Mitleser;
+const LESEN = 'Dieses Gerät liest mit: Titel und Stelle kommen vom spielenden Gerät.';
+
+// Master: Zustand an die Mitleser, sobald sich etwas ändert (Titel, Start, Sprung, Tempo, Tonart), sonst jede Sekunde
+let gesendet = null;
+function bandTakt() {
+  if (!(band instanceof Master) || !band.anzahl || !akt) return;
+  const seit = performance.now() / 1000, pos = player.zeit(), g = gesendet;
+  const z = { typ: 'zustand', datei: akt.datei, name: akt.name, tonart: akt.tonart, tempo: player.tempo, dauer: player.dauer, spielt: player.spielt, pos, seit };
+  const erwartet = g && (g.spielt ? g.pos + (seit - g.seit) * g.tempo : g.pos);
+  const anders = !g || g.datei !== z.datei || g.tonart !== z.tonart || g.tempo !== z.tempo || g.spielt !== z.spielt
+    || g.dauer !== z.dauer || Math.abs(pos - erwartet) > 0.15;
+  if (anders || seit - g.seit > 1) { band.sende(z); gesendet = z; }
+}
+
+// Mitleser: immer nur den neuesten Zustand anwenden, einen nach dem anderen
+let neuester = null, wendetAn = false, fehltGemeldet = null;
+async function folge(z) {
+  neuester = z;
+  if (wendetAn) return;
+  wendetAn = true;
+  try {
+    while (neuester) { const m = neuester; neuester = null; await wendeZustandAn(m); }
+  } catch (e) { fehler(e); } finally { wendetAn = false; }
+}
+
+async function wendeZustandAn(z) {
+  const b = band;
+  if (!(b instanceof Mitleser)) return;
+  if (z.datei !== akt?.datei) {
+    const t = titel.find((x) => x.datei === z.datei) ?? titel.find((x) => schluessel(x.datei) === schluessel(z.datei));
+    if (!t) {
+      player.fern = { pos: 0, seit: 0, tempo: 1, spielt: false, jetzt: () => 0 };
+      $('t-name').textContent = `„${z.name}“ fehlt auf diesem Gerät`;
+      if (fehltGemeldet !== z.datei) melde(`„${z.name}“ fehlt auf diesem Gerät. Bitte die Titel laden (Knopf oben links).`);
+      fehltGemeldet = z.datei;
+      zeigeZeit();
+      return;
+    }
+    await waehle(t);
+  }
+  fehltGemeldet = null;
+  if (akt.tonart !== z.tonart) { akt.tonart = z.tonart; zeigeText(); } // nur angezeigt, nicht gespeichert
+  if (z.dauer) player.dauer = z.dauer;
+  player.fern = { pos: z.pos, seit: z.seit, tempo: z.tempo, spielt: z.spielt, jetzt: () => b.jetzt() };
+  zeigePlay();
+  zeigeZeit();
+}
+
+function zeigeBand() {
+  const b = $('b-band'), leitet = band instanceof Master;
+  document.body.classList.toggle('folgt', folgt());
+  b.textContent = !band ? 'Band' : leitet ? `Band: spielt (${band.anzahl} lesen mit)` : band.verbunden ? 'Band: liest mit' : 'Band: getrennt …';
+  gedrueckt(b, !!band);
+  $('db-start').hidden = !!band;
+  $('db-leitet').hidden = !leitet;
+  $('db-liest').hidden = !folgt();
+  $('db-beenden').hidden = !band;
+  if (leitet) {
+    $('db-raum').textContent = band.online ? band.raum : '';
+    $('db-raum').hidden = !band.online;
+    $('db-online').textContent = band.online === false
+      ? 'Kein Internet: die anderen Geräte mit „Gerät per QR-Code verbinden“ dazuholen.'
+      : band.online ? 'Code für die anderen Geräte (dort unter „Band“ eingeben):' : 'Server wird gesucht …';
+    $('db-anzahl').textContent = `${band.anzahl} von ${MAX_MITLESER} Geräten lesen mit.`;
+  }
+  // Mitleser auf dem Handy sieht meist nur den Text: Abbruch auch in der Wiedergabezeile melden
+  $('t-status').textContent = folgt() && !band.verbunden ? 'Verbindung zum spielenden Gerät unterbrochen …' : '';
+  if (folgt()) {
+    $('db-liest-text').textContent = band.verbunden
+      ? 'Verbunden. Text, Akkorde und Liedteile folgen dem spielenden Gerät, ohne Ton.'
+      : `Verbindung unterbrochen. ${band.raum ? 'Sie wird von selbst neu aufgebaut.' : 'Bitte „Band-Modus beenden“ und neu verbinden.'}`;
+  }
+  zeigeKnoepfe();
+}
+
+function starteMaster() {
+  band = new Master({ raum: localStorage.bandRaum, beiAenderung(neu) { if (neu) gesendet = null; zeigeBand(); } });
+  localStorage.bandRaum = band.raum;
+  localStorage.band = 'master'; // nach Neuladen von selbst wieder
+  gesendet = null;
+  haltBildschirmWach();
+  zeigeBand();
+}
+
+function starteMitleser() {
+  player.stopp();
+  const m = band = new Mitleser({
+    beiZustand: folge,
+    beiStatus(s) {
+      if (band !== m) return;
+      if (s === 'getrennt') { player.fern = player.fern && { ...player.fern, spielt: false, pos: player.zeit() }; zeigePlay(); }
+      zeigeBand();
+    },
+  });
+  player.fern = { pos: 0, seit: 0, tempo: 1, spielt: false, jetzt: () => 0 };
+  haltBildschirmWach();
+  ansicht('text');
+  zeigeBand();
+  return m;
+}
+
+async function beendeBand() {
+  const war = band;
+  band = null;
+  delete localStorage.band;
+  war?.beende();
+  stoppeScan();
+  if (war instanceof Mitleser) {
+    player.fern = null;
+    player.pos = 0;
+    titel = await store.alleTitel(); // Tonart des Masters war nur geliehen
+    const t = titel.find((x) => x.datei === akt?.datei) ?? titel[0];
+    akt = null;
+    if (t) await waehle(t);
+    zeigeListe();
+  }
+  if (!player.spielt) { sperre?.release(); sperre = null; }
+  zeigeBand();
+}
+
+// QR-Codes zeigen und scannen (Bibliotheken erst bei Bedarf laden)
+async function zeigeQr(schritt, inhalt, weiterText, weiter) {
+  const { qrcode } = await import('../vendor/qrcode.js');
+  const q = qrcode(0, 'L');
+  q.addData(inhalt, 'Byte');
+  q.make();
+  stoppeScan();
+  $('db-qr').hidden = false;
+  $('db-qr-schritt').textContent = schritt;
+  $('db-qr-bild').innerHTML = q.createSvgTag({ cellSize: 4, margin: 4, scalable: true });
+  $('db-qr-bild').firstElementChild.setAttribute('role', 'img');
+  $('db-qr-bild').firstElementChild.setAttribute('aria-label', 'QR-Code');
+  $('db-qr-bild').hidden = false;
+  $('db-qr-weiter').hidden = !weiter;
+  $('db-qr-weiter').textContent = weiterText ?? '';
+  $('db-qr-weiter').onclick = weiter && (() => weiter().catch(fehler));
+}
+
+let stoppeScan = () => {};
+async function scanne(schritt) {
+  const { jsQR } = await import('../vendor/jsqr.js');
+  if (!navigator.mediaDevices?.getUserMedia) throw new Error('Dieses Gerät kann hier keine Kamera benutzen.');
+  stoppeScan();
+  $('db-qr').hidden = false;
+  $('db-qr-schritt').textContent = schritt;
+  $('db-qr-bild').hidden = true;
+  $('db-qr-weiter').hidden = true;
+  let strom;
+  try { strom = await navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' }, audio: false }); }
+  catch { throw new Error('Die Kamera ist nicht freigegeben. Bitte in den Einstellungen des Browsers erlauben.'); }
+  const v = $('db-kamera');
+  v.srcObject = strom;
+  v.hidden = false;
+  await v.play().catch(() => {});
+  const c = document.createElement('canvas'), g = c.getContext('2d', { willReadFrequently: true });
+  return new Promise((ok, nein) => {
+    let aus = false;
+    stoppeScan = (grund) => {
+      if (aus) return;
+      aus = true;
+      strom.getTracks().forEach((t) => t.stop());
+      v.srcObject = null;
+      v.hidden = true;
+      stoppeScan = () => {};
+      if (grund) nein(grund);
+    };
+    const runde = () => {
+      if (aus) return;
+      if (v.videoWidth) {
+        const f = Math.min(1, 800 / v.videoWidth);
+        c.width = Math.round(v.videoWidth * f);
+        c.height = Math.round(v.videoHeight * f);
+        g.drawImage(v, 0, 0, c.width, c.height);
+        const bild = g.getImageData(0, 0, c.width, c.height);
+        const r = jsQR(bild.data, bild.width, bild.height, { inversionAttempts: 'dontInvert' });
+        if (r?.data?.startsWith('MS2')) { stoppeScan(); ok(r.data); return; }
+      }
+      setTimeout(runde, 150);
+    };
+    runde();
+  });
+}
+
+function schliesseQr() {
+  stoppeScan();
+  $('db-qr').hidden = true;
+  $('db-qr-bild').replaceChildren();
+}
+
+const abgebrochen = (e) => e?.name === 'AbortError';
+
+$('b-band').onclick = () => { zeigeBand(); $('d-band').showModal(); };
+$('d-band').addEventListener('close', () => { stoppeScan(Object.assign(new Error('abgebrochen'), { name: 'AbortError' })); schliesseQr(); });
+$('db-schliessen').onclick = () => $('d-band').close();
+$('db-beenden').onclick = () => { schliesseQr(); beendeBand().catch(fehler); };
+$('db-master').onclick = () => { starteMaster(); };
+
+$('db-code').addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('db-folgen').click(); } });
+$('db-folgen').onclick = async () => {
+  const code = $('db-code').value.trim();
+  if (!/^\d{4}$/.test(code)) { melde('Bitte den vierstelligen Code vom spielenden Gerät eingeben.'); $('db-code').focus(); return; }
+  const m = starteMitleser();
+  $('db-liest-text').textContent = 'Verbinde …';
+  try {
+    await m.verbindeMitRaum(code);
+    localStorage.band = `mitlesen:${code}`;
+    if (band === m) $('d-band').close();
+  } catch (e) {
+    if (band === m) await beendeBand();
+    fehler(e, e.message === 'Failed to fetch' ? 'Der Server ist nicht erreichbar. Ohne Internet bitte per QR-Code verbinden.' : undefined);
+  }
+};
+
+$('db-qr-master').onclick = async () => {
+  if (!(band instanceof Master)) return;
+  try {
+    const angebot = await band.qrAngebot();
+    await zeigeQr('1. Auf dem anderen Gerät unter „Band“ „Ohne Internet: QR-Code scannen“ wählen und diesen Code scannen.', angebot,
+      'Weiter: Antwort scannen', async () => {
+        try {
+          const antwort = await scanne('2. Jetzt den QR-Code scannen, den das andere Gerät zeigt.');
+          await band.qrAntwort(antwort);
+          schliesseQr();
+          melde('Verbindung wird aufgebaut …');
+        } catch (e) { if (!abgebrochen(e)) throw e; }
+      });
+  } catch (e) { fehler(e); }
+};
+
+$('db-qr-folgen').onclick = async () => {
+  const m = starteMitleser();
+  try {
+    const angebot = await scanne('Den QR-Code auf dem spielenden Gerät scannen (dort unter „Band“: „Gerät per QR-Code verbinden“).');
+    const antwort = await m.qrAntwort(angebot);
+    await zeigeQr('Jetzt auf dem spielenden Gerät „Weiter: Antwort scannen“ tippen und diesen Code scannen.', antwort);
+    await m.offen(180000);
+    schliesseQr();
+    if (band === m) $('d-band').close();
+  } catch (e) {
+    if (band === m) await beendeBand();
+    if (!abgebrochen(e)) fehler(e);
+  }
+};
+
 // --- Probentitel vom Server (Ordner mappe/ neben der App, siehe deploy.sh) ----------------------
 
 async function pruefeMappe() {
@@ -804,3 +1056,11 @@ try {
   zeigeListe();
   if (titel.length) await waehle(titel[0]);
 } catch (e) { fehler(e, 'Die gespeicherten Titel konnten nicht geladen werden.'); }
+
+// Band-Modus nach Neuladen fortsetzen (Mitleser nur mit Raumcode; per QR muss neu verbunden werden)
+if (localStorage.band === 'master') starteMaster();
+else if (localStorage.band?.startsWith('mitlesen:')) {
+  const m = starteMitleser();
+  m.raum = localStorage.band.slice(9);
+  m.getrennt(); // baut die Verbindung im Hintergrund auf und versucht es weiter
+}

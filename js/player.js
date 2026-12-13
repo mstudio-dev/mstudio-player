@@ -6,7 +6,8 @@ export class Player {
     this.beiEnde = beiEnde;
     this.beiStatus = beiStatus;
     this.art = null;
-    this.spielt = false;
+    this.laeuft = false;
+    this.fern = null; // Band-Modus, Mitleser: {pos, seit, tempo, spielt, jetzt()} vom Master, kein Ton
     this.dauer = 0;
     this.tempo = 1;
     this.lautstaerke = 1;
@@ -21,6 +22,9 @@ export class Player {
       if (this.pos) this.audio.currentTime = this.pos;
     };
   }
+
+  get spielt() { return this.fern ? this.fern.spielt : this.laeuft; }
+  set spielt(v) { this.laeuft = v; }
 
   ende() {
     this.spielt = false;
@@ -90,7 +94,7 @@ export class Player {
   async ersetzeMidi(daten) {
     this.midi = daten;
     this.geladen = null;
-    if (this.spielt) {
+    if (this.laeuft) {
       const t = this.zeit();
       this.seq.pause();
       this.pos = t;
@@ -111,6 +115,7 @@ export class Player {
 
   async play() {
     const nr = ++this.auftrag;
+    if (this.fern) return;
     await this.weckeTon();
     if (this.art === 'audio') {
       this.audio.playbackRate = this.tempo;
@@ -130,7 +135,7 @@ export class Player {
 
   pause() {
     this.auftrag++;
-    if (!this.spielt) return;
+    if (!this.laeuft) return;
     this.pos = this.zeit();
     this.spielt = false;
     if (this.art === 'audio') this.audio.pause();
@@ -143,6 +148,10 @@ export class Player {
   }
 
   zeit() {
+    if (this.fern) {
+      const f = this.fern, t = f.spielt ? f.pos + (f.jetzt() - f.seit) * f.tempo : f.pos;
+      return Math.max(0, Math.min(t, this.dauer || t));
+    }
     if (!this.spielt) return this.pos;
     const t = this.art === 'audio' ? this.audio.currentTime : this.seq.currentTime;
     return Math.max(0, Math.min(t, this.dauer || t));
@@ -152,7 +161,7 @@ export class Player {
     t = Math.max(0, Math.min(t, Math.max(0, this.dauer - 0.05)));
     this.pos = t;
     if (this.art === 'audio' && this.audio.readyState > 0) this.audio.currentTime = t;
-    else if (this.art === 'midi' && this.spielt) this.seq.currentTime = t;
+    else if (this.art === 'midi' && this.laeuft) this.seq.currentTime = t;
   }
 
   setzeTempo(v) {

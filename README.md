@@ -19,7 +19,7 @@ Für andere Geräte (Mitmusiker, iPad) muss die App per HTTPS auf einem Webspace
   - Eigener Text ohne Zeiten scrollt gleichmäßig mit (Pause nach eigenem Scrollen: 4 s)
   - **Zeiten mitklopfen:** Titel läuft von vorn, bei jedem Zeilenanfang „Zeile beginnt“ tippen (Taste J oder Eingabe). Danach läuft der eigene Text zeilenweise mit. „Als LRC speichern“ lädt die Zeiten als `.lrc` herunter; eine `.lrc` mit gleichem Namen bringt sie beim Import mit (passt die Zeilenzahl, bleibt der eigene Text, sonst gilt der LRC-Text). Für die Mappe: `.lrc` nach `lrc/` im Schlagerparty-Repo
 - Akkorde:
-  - **Aus der MIDI-Datei:** Yamaha-XF-Akkordspur (bei 14 der 24 Schlagerparty-Titel) als große Leiste „jetzt / dann“ über dem Text
+  - **Aus der MIDI-Datei:** Yamaha-XF-Akkordspur (bei 17 der 28 Schlagerparty-Titel) als große Leiste „jetzt / dann“ über dem Text
   - **ChordPro:** Akkorde in eckigen Klammern vor der Silbe (`[D]Wind Nord-Ost, Start[G]bahn`), Abschnitte mit `{c: Refrain}`, andere `{Angaben}` und `#`-Zeilen werden ausgeblendet. Als `.cho` mit gleichem Namen importieren oder direkt in „Text bearbeiten“ tippen. Steht ein ChordPro-Text da, zeigt der Player ihn statt Karaoke, und die Leiste entfällt. Für die Mappe: `.cho` nach `chordpro/` im Schlagerparty-Repo (ersetzt die `.txt`)
   - Beide transponieren mit der Tonhöhe. Anzeige deutsch (H, B = Hb). Beim Lesen gilt B als Hb, sobald irgendwo im Text ein H-Akkord steht, sonst international (B = H, Bb = B); `Fis`, `Es`, `As` gehen auch
   - Abschnittsnamen und reine Akkordzeilen zählen beim Mitklopfen nicht als Zeile. „Akkorde ausblenden“ gilt fürs Gerät
@@ -27,6 +27,11 @@ Für andere Geräte (Mitmusiker, iPad) muss die App per HTTPS auf einem Webspace
 - Instrumente (nur MIDI): Stumm, Solo, Lautstärke und Klang je Kanal, „Nur Bass + Schlagzeug“
 - Einstellungen werden je Titel gespeichert. Gleicher Dateiname mit neuem Inhalt → neue Fassung, Einstellungen bleiben
 - Tasten: Leertaste Start/Pause, Pfeil links/rechts 5 Sekunden
+- **Band-Modus** (Knopf „Band“): ein Gerät spielt, bis zu drei weitere zeigen Titel, Text, Akkorde (mit derselben Transposition) und Liedteile synchron dazu, ohne Ton. Die Mitleser lassen sich nicht bedienen (kein Start, kein Sprung, kein Üben), „Eigenen Text zeigen“ und „Akkorde ausblenden“ gehen weiter. Alle Geräte im selben WLAN, die Titel auf jedem Gerät geladen (Abgleich über den Dateinamen)
+  - **Mit Internet:** Der Master zeigt einen vierstelligen Code, die Mitleser geben ihn ein. Die Verbindungsdaten laufen einmal über `band.php` (Briefkasten im Temp-Ordner des Servers, hinter dem Band-Passwort, verfällt nach 10 Minuten), danach direkt im WLAN (WebRTC-Datenkanal, ohne STUN/TURN). Code und Rolle bleiben gespeichert: Nach Neuladen oder Abbruch finden sich die Geräte von selbst wieder
+  - **Ohne Internet:** QR-Code-Tausch. Master: „Gerät per QR-Code verbinden“, Mitleser scannt, zeigt seine Antwort, Master scannt sie („Weiter: Antwort scannen“). Der Code enthält nur Zugangsdaten, Schlüssel-Fingerabdruck und Netzadressen; nach Abbruch neu verbinden
+  - Gleichlauf: Der Master schickt bei jeder Änderung (Titel, Start, Sprung, Schleife, Tempo, Tonart) und sonst jede Sekunde Stelle und Uhrzeit, die Mitleser rechnen mit abgeglichener Uhr selbst weiter (im Test unter 50 ms Abstand). Bildschirm bleibt im Band-Modus an
+  - Klingen sollte nur der Master: mehrere Geräte mit Ton wären hörbar versetzt
 
 ## Aufbau
 
@@ -38,8 +43,11 @@ Für andere Geräte (Mitmusiker, iPad) muss die App per HTTPS auf einem Webspace
     js/yamaha.js           erzeugt: Yamaha-Voice -> GM-Programm
     js/evs.js              erzeugt: EVS-Bank/Programm -> GM-Programm (Dateien aus midi-evs/ und hoervergleich/mfo/)
     js/store.js            Speicher im Browser
+    js/band.js             Band-Modus: Verbindung (WebRTC, Raumcode über band.php oder QR-Code), Uhrabgleich
+    band.php               Vermittlung für den Raumcode (nur Verbindungsaufbau)
     sw.js                  Offline-Betrieb
-    vendor/                spessasynth (Apache-2.0), GeneralUser GS (frei nutzbar), Lizenzen liegen bei
+    vendor/                spessasynth (Apache-2.0), GeneralUser GS (frei nutzbar), qrcode-generator (MIT) und jsQR (Apache-2.0)
+                           für den Band-Modus ohne Internet, Lizenzen liegen bei
     werkzeuge/             yamaha_tabelle.py (yamaha.js + evs.js), mappe_fuellen.py, uebung_klick.mjs (Übungs-MP3s)
     package.json           nur für uebung_klick.mjs (spessasynth_core, lamejs)
 
@@ -47,7 +55,7 @@ Für andere Geräte (Mitmusiker, iPad) muss die App per HTTPS auf einem Webspace
 
     python3 werkzeuge/yamaha_tabelle.py ~/Musikprojekte/schlagerparty/tabellen/EVS_Mapping_Voices.csv
 
-Bei Änderungen in `vendor/` die Versionsnummer `VENDOR` in `sw.js` hochzählen. App-Dateien kommen ohne Versionswechsel an (zuerst Netz).
+Ändert sich eine Datei in `vendor/`, die Versionsnummer `VENDOR` in `sw.js` hochzählen (neue Dateien lädt der Service Worker auch so nach; Hochzählen lädt auf jedem Gerät die 8 MB Klänge neu). App-Dateien kommen ohne Versionswechsel an (zuerst Netz).
 
 ## Noch nicht drin
 
