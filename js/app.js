@@ -1030,20 +1030,33 @@ $('db-qr-folgen').onclick = async () => {
 // --- Klangausgabe: eingebaute Klänge oder MIDI-Gerät (z. B. EVS per USB) -------------------------------------
 
 let midiGeraete = null;
+// Geräte melden mehrere Anschlüsse oft unter gleichem Namen (EVS: zweimal „Ketron Evs“): gemerkt wird „Name#Nummer“
+function ausgaenge() {
+  const zahl = {}, alle = midiGeraete ? [...midiGeraete.outputs.values()] : [];
+  return alle.map((o) => {
+    const nr = (zahl[o.name] = (zahl[o.name] ?? 0) + 1);
+    const doppelt = alle.filter((x) => x.name === o.name).length > 1;
+    const herst = o.manufacturer && !o.name.toLowerCase().includes(o.manufacturer.toLowerCase()) ? `, ${o.manufacturer}` : '';
+    return { o, schluessel: `${o.name}#${nr}`, text: o.name + (doppelt ? ` – Anschluss ${nr}` : '') + herst };
+  });
+}
+const gemerkt = () => localStorage.ausgang && (localStorage.ausgang.includes('#') ? localStorage.ausgang : `${localStorage.ausgang}#1`);
+const gemerkterName = () => gemerkt()?.replace(/#(\d+)$/, (_, n) => n === '1' ? '' : ` – Anschluss ${n}`);
+
 function zeigeAusgabe() {
-  const name = player.mout ? localStorage.ausgang : null;
-  $('b-ausgabe').textContent = name ? `Klang: ${name}` : 'Klang: eingebaut';
-  gedrueckt($('b-ausgabe'), !!name);
-  const liste = $('da-liste');
+  const wahlAn = player.mout ? gemerkt() : null;
+  const liste = ausgaenge();
+  const gewaehlt = liste.find((a) => a.schluessel === wahlAn);
+  $('b-ausgabe').textContent = wahlAn ? `Klang: ${gewaehlt?.text ?? gemerkterName()}` : 'Klang: eingebaut';
+  gedrueckt($('b-ausgabe'), !!wahlAn);
   const wahl = (wert, text, an) => el('label', { className: 'wahl' },
     el('input', { type: 'radio', name: 'ausgabe', value: wert, checked: an, onchange: () => waehleAusgabe(wert) }), ` ${text}`);
-  const ausgaenge = midiGeraete ? [...midiGeraete.outputs.values()] : [];
-  liste.replaceChildren(wahl('', 'Eingebaute Klänge (General MIDI, auf diesem Gerät)', !name),
-    ...ausgaenge.map((o) => wahl(o.name, `MIDI: ${o.name}`, o.name === name)));
+  $('da-liste').replaceChildren(wahl('', 'Eingebaute Klänge (General MIDI, auf diesem Gerät)', !wahlAn),
+    ...liste.map((a) => wahl(a.schluessel, `MIDI: ${a.text}`, a.schluessel === wahlAn)));
   $('da-hinweis').textContent = !midiMoeglich()
     ? 'Dieser Browser kann kein MIDI senden (iPhone und iPad können das nicht). Für ein MIDI-Gerät bitte Chrome auf Laptop oder Android nutzen.'
     : !midiGeraete ? 'Gerät per USB anschließen, dann „MIDI-Geräte suchen“.'
-      : ausgaenge.length ? 'Über das MIDI-Gerät spielt die Originaldatei mit dessen eigenen Klängen (EVS-Dateien also mit den EVS-Klängen). Tempo, Tonhöhe, Stumm/Solo und Lautstärke wirken mit. EVS: am einfachsten per USB-C-Kabel an „USB TO HOST“. An der DIN-Buchse MIDI IN muss im EVS-Editor unter Preferences „5-pin MIDI: GM“ stehen. Empfangskanäle dort auf „All“.'
+      : liste.length ? 'Über das MIDI-Gerät spielt die Originaldatei mit dessen eigenen Klängen (EVS-Dateien also mit den EVS-Klängen). Tempo, Tonhöhe, Stumm/Solo und Lautstärke wirken mit. EVS: am einfachsten per USB-C-Kabel an „USB TO HOST“. An der DIN-Buchse MIDI IN muss im EVS-Editor unter Preferences „5-pin MIDI: GM“ stehen. Empfangskanäle dort auf „All“.'
         : 'Kein MIDI-Gerät gefunden. Ist es per USB angeschlossen und eingeschaltet?';
   $('da-suchen').hidden = !midiMoeglich();
   if (midi) zeigeKanaele(), wendeMixAn();
@@ -1052,7 +1065,7 @@ function zeigeAusgabe() {
 async function sucheMidi() {
   midiGeraete = await midiZugriff();
   midiGeraete.onstatechange = (e) => {
-    if (e.port.type === 'output' && e.port.name === localStorage.ausgang && e.port.state === 'disconnected' && player.mout) {
+    if (e.port.type === 'output' && e.port.state === 'disconnected' && player.mout && player.mout.aus.id === e.port.id) {
       melde(`MIDI-Gerät „${e.port.name}“ getrennt. Es spielen wieder die eingebauten Klänge.`);
       player.setzeAusgang(null);
       zeigePlay();
@@ -1061,11 +1074,11 @@ async function sucheMidi() {
   };
 }
 
-function waehleAusgabe(name) {
-  const aus = name && midiGeraete ? [...midiGeraete.outputs.values()].find((o) => o.name === name) : null;
-  if (name && !aus) { melde(`MIDI-Gerät „${name}“ nicht gefunden.`); return; }
+function waehleAusgabe(schluessel) {
+  const aus = schluessel ? ausgaenge().find((a) => a.schluessel === schluessel)?.o : null;
+  if (schluessel && !aus) { melde('MIDI-Gerät nicht gefunden.'); return; }
   player.setzeAusgang(aus);
-  if (name) localStorage.ausgang = name; else delete localStorage.ausgang;
+  if (schluessel) localStorage.ausgang = schluessel; else delete localStorage.ausgang;
   zeigePlay();
   zeigeAusgabe();
 }
@@ -1081,9 +1094,9 @@ if (localStorage.ausgang && midiMoeglich()) {
   (async () => {
     try {
       await sucheMidi();
-      const aus = [...midiGeraete.outputs.values()].find((o) => o.name === localStorage.ausgang);
+      const aus = ausgaenge().find((a) => a.schluessel === gemerkt())?.o;
       if (aus) player.setzeAusgang(aus);
-      else melde(`MIDI-Gerät „${localStorage.ausgang}“ ist nicht angeschlossen. Es spielen die eingebauten Klänge.`);
+      else melde(`MIDI-Gerät „${gemerkterName()}“ ist nicht angeschlossen. Es spielen die eingebauten Klänge.`);
     } catch { /* nicht erlaubt: eingebaute Klänge */ }
     zeigeAusgabe();
   })();
