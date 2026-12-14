@@ -641,14 +641,27 @@ function zeigeKanaele() {
       } });
       return b;
     };
-    const regler = el('input', { type: 'range', min: 0, max: 150, 'aria-label': `Lautstärke von ${was}`, oninput: () => {
-      akt.laut[c.k] = Number(regler.value);
+    // Regler zeigt die Kanallautstärke (CC 7, 0–127): Startwert aus der Datei mal eigenem Anteil.
+    // Gespeichert wird weiter der Anteil in Prozent; ändert die Datei die Lautstärke im Lied, zieht er mit
+    const vol = c.vol ?? 100, datei = Math.max(1, vol);
+    const wert = el('output', { className: 'wert' });
+    const zeige = () => {
+      wert.value = regler.value;
+      regler.setAttribute('aria-valuetext', `${regler.value}${Number(regler.value) === vol ? ', wie in der Datei' : `, in der Datei ${vol}`}`);
+      wert.title = `In der Datei: ${vol}`;
+      wert.classList.toggle('geaendert', Number(regler.value) !== vol);
+    };
+    const regler = el('input', { type: 'range', min: 0, max: 127, 'aria-label': `Lautstärke von ${was}`, oninput: () => {
+      const v = Number(regler.value);
+      if (v === vol) delete akt.laut[c.k]; else akt.laut[c.k] = v / datei * 100;
+      zeige();
       merke();
       wendeMixAn();
     } });
-    regler.value = akt.laut[c.k] ?? 100;
+    regler.value = Math.min(127, Math.round(datei * (akt.laut[c.k] ?? 100) / 100));
+    zeige();
     const li = el('li', {}, el('div', { className: 'klang' }, el('small', { textContent: `K ${c.k + 1}`, title: `MIDI-Kanal ${c.k + 1}` }), klang),
-      schalter('Stumm', 'stumm'), schalter('Solo', 'solo'), regler);
+      schalter('Stumm', 'stumm'), schalter('Solo', 'solo'), el('div', { className: 'pegel' }, regler, wert));
     li.dataset.k = c.k;
     return li;
   }));

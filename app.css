@@ -86,8 +86,11 @@ body[data-ansicht=ueben] :is(#p-titel, #p-text) { display: none; }
 #kanaele .klang { display: flex; align-items: center; gap: 10px; }
 #kanaele .klang small { color: var(--leise); white-space: nowrap; }
 #kanaele .klang strong { padding-left: 10px; }
-#kanaele input[type=range] { grid-column: 1 / -1; width: 100%; height: 30px; }
-#kanaele li.still :is(select, strong, input) { opacity: .5; }
+#kanaele .pegel { grid-column: 1 / -1; display: flex; align-items: center; gap: 10px; }
+#kanaele input[type=range] { flex: 1; min-width: 0; height: 30px; }
+#kanaele .wert { min-width: 3ch; text-align: right; font-variant-numeric: tabular-nums; color: var(--leise); }
+#kanaele .wert.geaendert { color: var(--akzent); font-weight: 650; }
+#kanaele li.still :is(select, strong, input, output) { opacity: .5; }
 #kanaele .stumm[aria-pressed=true] { background: var(--stumm); border-color: var(--stumm); color: #14201c; font-weight: 650; }
 #kanaele .solo[aria-pressed=true], #b-ordnen[aria-pressed=true] { background: var(--akzent); border-color: var(--akzent); color: #14201c; font-weight: 650; }
 

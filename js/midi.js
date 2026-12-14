@@ -131,7 +131,7 @@ function istEVS(events) {
 }
 
 function analysiere(m) {
-  const kan = new Map(), prog = {}, msb = {}, lsb = {}, grenze = {}, spurName = {}, spurKanal = {};
+  const kan = new Map(), prog = {}, vol = {}, msb = {}, lsb = {}, grenze = {}, spurName = {}, spurKanal = {};
   const drums = new Set([9]);
   let xg = false, gs = false, yamaha = false;
   const silben = [], texte = [], marken = [], akkorde = [];
@@ -167,6 +167,8 @@ function analysiere(m) {
       if (e.v >= 126) { drums.add(e.k); xg = true; }
     } else if (e.art === 11 && e.a === 32) {
       lsb[e.k] = e.v;
+    } else if (e.art === 11 && e.a === 7) {
+      vol[e.k] = e.v;
     } else if (e.art === 12 && evs) {
       // Dateien fürs EVS: CC0 ist die EVS-Bank, Programm die EVS-Nummer - 1
       e.gm = drums.has(e.k) ? EVS_KITS[e.a] ?? 0 : (msb[e.k] ? EVS[`${msb[e.k]}:${e.a}`] ?? e.a : e.a);
@@ -180,7 +182,8 @@ function analysiere(m) {
       grenze[e.k] = y?.[1];
       prog[e.k] = e.gm;
     } else if (e.art === 9 && e.v > 0) {
-      const c = kan.get(e.k) ?? kan.set(e.k, { k: e.k, noten: 0, p: new Map(), spur: e.spur }).get(e.k);
+      // Lautstärke (CC 7) beim ersten Ton gilt als Wert aus der Datei, ohne Angabe GM-Grundwert 100
+      const c = kan.get(e.k) ?? kan.set(e.k, { k: e.k, noten: 0, p: new Map(), spur: e.spur, vol: vol[e.k] ?? 100 }).get(e.k);
       c.noten++;
       c.p.set(prog[e.k], (c.p.get(prog[e.k]) ?? 0) + 1);
       (spurKanal[e.spur] ??= new Set()).add(e.k);
@@ -203,7 +206,7 @@ function analysiere(m) {
       p = NAMEN.find(([re]) => re.test(einzeln))?.[1] ?? 0;
       geraten = true;
     }
-    return { k: c.k, noten: c.noten, drum: drums.has(c.k), prog: p, geraten, name: einzeln };
+    return { k: c.k, noten: c.noten, drum: drums.has(c.k), prog: p, geraten, name: einzeln, vol: c.vol };
   });
   m.marken = marken;
   m.akkorde = akkorde;
