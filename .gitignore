@@ -14,6 +14,7 @@ node_modules
 
 # Serverzugang
 deploy.env
+deploy-zechpreller*.env
 .htaccess.tmp
 
 # erzeugt von deploy.sh aus BAND-MODUS.md

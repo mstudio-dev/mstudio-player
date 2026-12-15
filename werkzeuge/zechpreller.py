@@ -15,6 +15,8 @@ from pathlib import Path
 BAND = 'Zechpreller'
 APP = Path(__file__).resolve().parent.parent
 ZIEL = APP / 'paket' / 'zechpreller'
+# Auf der obersten Ebene einer Domain belegt Apache /icons/ selbst (404), darum heißt der Ordner hier anders
+SYMBOLE = 'symbole'
 # Anzeigenamen, wo der Dateiname Umlaute oder Apostrophe umschreibt
 NAMEN = {
     'Boehmischer Traum': 'Böhmischer Traum', 'Cordula Gruen': 'Cordula Grün', 'Der alte Jaeger': 'Der alte Jäger',
@@ -65,8 +67,9 @@ def teile_lrc(text):
 def baue_app():
     for name in ('app.css', 'sw.js', 'favicon.ico', 'band.php'):
         shutil.copy2(APP / name, ZIEL / name)
-    for name in ('js', 'vendor', 'icons'):
+    for name in ('js', 'vendor'):
         shutil.copytree(APP / name, ZIEL / name)
+    shutil.copytree(APP / 'icons', ZIEL / SYMBOLE)
     seite = (APP / 'index.html').read_text(encoding='utf-8')
     seite = ersetze(seite, '<title>MSTUDiO-Player</title>', f'<title>{BAND} – MSTUDiO-Player</title>')
     seite = ersetze(seite, 'apple-mobile-web-app-title" content="MSTUDiO"', f'apple-mobile-web-app-title" content="{BAND}"')
@@ -75,6 +78,8 @@ def baue_app():
     manifest.update(name=f'{BAND} – MSTUDiO-Player', short_name=BAND)
     schreibe(ZIEL / 'manifest.webmanifest', json.dumps(manifest, ensure_ascii=False, indent=2) + '\n')
     subprocess.run([sys.executable, '-X', 'utf8', 'werkzeuge/anleitung.py', str(ZIEL / 'anleitung.html'), BAND], cwd=APP, check=True)
+    for name in ('index.html', 'manifest.webmanifest', 'sw.js', 'anleitung.html'):
+        schreibe(ZIEL / name, ersetze((ZIEL / name).read_text(encoding='utf-8'), 'icons/', f'{SYMBOLE}/'))
 
 
 def baue_mappe(repo):
