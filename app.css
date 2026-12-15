@@ -63,6 +63,15 @@ body[data-ansicht=ueben] :is(#p-titel, #p-text) { display: none; }
 #liste .titel[aria-current=true] { background: var(--hoch); font-weight: 650; }
 #liste .titel[aria-current=true]::before { color: var(--akzent); }
 #liste .werkzeug { padding: 0 8px 10px; }
+/* Titel mit Aufnahme: Wahl MIDI oder MP3 neben dem Namen */
+#liste .mit-mp3 { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px; }
+#liste .mit-mp3 .werkzeug { grid-column: 1 / -1; }
+#liste .mit-mp3 .titel { grid-template-columns: 2.1em 1fr; }
+#liste .quelle { display: flex; }
+#liste .quelle button { padding: 4px 9px; font-size: .8rem; color: var(--leise); border-color: var(--hoch); }
+#liste .quelle button:first-child { border-radius: 8px 0 0 8px; }
+#liste .quelle button:last-child { border-radius: 0 8px 8px 0; border-left: 0; }
+#liste .quelle button[aria-pressed=true] { background: var(--hoch); color: var(--akzent); font-weight: 650; }
 
 /* Liedtext */
 #p-text { display: flex; flex-direction: column; }
@@ -143,6 +152,10 @@ dialog form { display: grid; gap: 12px; }
 #da-liste input { accent-color: var(--akzent); width: 20px; height: 20px; }
 #da-meldung { color: var(--akzent); font-weight: 600; white-space: pre-line; }
 #da-meldung:empty { display: none; }
+/* Aufnahme (MP3): kein Üben-Bereich */
+body.mp3 :is(#p-ueben, #reiter [data-zu=ueben]) { display: none !important; }
+body.mp3 #reiter { grid-template-columns: repeat(2, 1fr); }
+body.folgt #liste .quelle { display: none; }
 /* Mitleser: nur ansehen, keine Wiedergabe, kein Üben */
 body.folgt :is(#p-ueben, #reiter [data-zu=ueben], #b-klopfen, #b-text, #transport .zeile-knoepfe :is(button, .laut, .weiter)) { display: none !important; }
 #meldung { pointer-events: none; position: fixed; left: 50%; top: calc(16px + env(safe-area-inset-top)); transform: translateX(-50%); width: max-content; max-width: 92vw; background: var(--text); color: #14201c; border-radius: 10px; padding: 12px 18px; z-index: 5; white-space: pre-line; }
@@ -170,7 +183,7 @@ body.zieht #ablegen { display: grid; }
   body[data-ansicht] #p-titel { display: block; }
   body[data-ansicht=titel] #p-text { display: flex; }
   #reiter { grid-template-columns: repeat(2, 1fr); }
-  #reiter [data-zu=titel] { display: none; }
+  #reiter [data-zu=titel], body.mp3 #reiter { display: none; }
 }
 @media (min-width: 1200px) {
   main { grid-template-columns: minmax(300px, 26%) minmax(0, 1fr) minmax(380px, 32%); }
@@ -179,7 +192,7 @@ body.zieht #ablegen { display: grid; }
   #p-ueben { border-left: 1px solid var(--hoch); }
   #reiter { display: none; }
   #transport { grid-template-columns: minmax(200px, 24%) 1fr auto; align-items: center; gap: 24px; }
-  body.folgt main { grid-template-columns: minmax(300px, 26%) minmax(0, 1fr); }
+  body:is(.folgt, .mp3) main { grid-template-columns: minmax(300px, 26%) minmax(0, 1fr); }
   .zeile-titel { flex-direction: column; gap: 0; }
   .zeile-knoepfe { flex-wrap: nowrap; }
 }

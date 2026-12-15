@@ -18,7 +18,7 @@ self.addEventListener('activate', (e) => e.waitUntil((async () => {
 
 self.addEventListener('fetch', (e) => {
   const url = new URL(e.request.url);
-  if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.endsWith('/band.php')) return; // Band-Vermittlung: immer live
+  if (e.request.method !== 'GET' || url.origin !== location.origin || url.pathname.endsWith('/band.php') || url.pathname.includes('/aufnahmen/')) return; // Band-Vermittlung immer live, Aufnahmen (MP3) nicht auf dem Gerät ablegen
   if (url.pathname.includes('/vendor/')) {
     e.respondWith(caches.match(e.request).then((r) => r || fetch(e.request)));
     return;

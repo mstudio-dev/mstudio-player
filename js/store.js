@@ -28,4 +28,7 @@ export const alleTitel = async () => (await tx('readonly', (t) => t.getAll())).s
 export const speichere = (...titel) => tx('readwrite', (t) => { titel.forEach((x) => t.put(x)); });
 export const speichereMitDatei = (titel, daten) => tx('readwrite', (t, d) => { t.put(titel); d.put(daten, titel.id); });
 export const ladeDatei = (id) => tx('readonly', (_, d) => d.get(id));
-export const loesche = (id) => tx('readwrite', (t, d) => { t.delete(id); d.delete(id); });
+export const loesche = (id) => tx('readwrite', (t, d) => { t.delete(id); d.delete(id); d.delete(`${id}:mp3`); });
+// Aufnahme (MP3) zu einem MIDI-Titel, liegt neben der MIDI-Datei
+export const ladeMp3 = (id) => ladeDatei(`${id}:mp3`);
+export const speichereMp3 = (titel, daten) => tx('readwrite', (t, d) => { t.put(titel); d.put(daten, `${titel.id}:mp3`); });

@@ -5,6 +5,9 @@
 uebung/
 mappe/
 
+# erzeugt von werkzeuge/zechpreller.py (ganzer Webordner samt Titeln und Aufnahmen)
+paket/
+
 # Allgemein
 .DS_Store
 node_modules

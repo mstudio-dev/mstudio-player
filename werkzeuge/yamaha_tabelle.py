@@ -71,7 +71,16 @@ EVS_HAND = {  # (CC0, Programm 0-basiert): GM – Klänge, die der Nutzer im MFO
     (74, 84): 90,                                   # G85 Polysynth2
     (10, 2): 1,                                     # C3 Latin (Klavier-Backbeat in Hey Amigo Charly)
     (73, 50): 49,                                   # F51 Octastrings2 (Streicher in Mit 66 Jahren)
+    # Zechpreller (Mischungen in EVS_Kanal_Override.csv)
+    (1, 115): 81,                                   # B116 Lead2 (Runaway)
+    (10, 21): 21,                                   # C22 Alpen (Steirische in Timple Boarischer)
+    (11, 81): 27,                                   # D82 Chuck (Gitarre in Sonne in der Nacht)
+    (11, 118): 30,                                  # D119 Power Guit (Basket Case)
+    (72, 57): 39, (72, 58): 38,                     # E58 Synbass2 (Mr Vain), E59 Synbass1 (One Moment in Time)
+    (74, 39): 58, (74, 40): 58,                     # G40 Tuba Long, G41 Tuba Short
+    (74, 74): 81,                                   # G75 Lead12 (Mr Vain)
 }
+KITS_HAND = {24: 24}                                # Prg 25 House (Mr Vain, Wolke 7 …) -> GS Electronic
 ordner = Path(sys.argv[1]).resolve().parent
 evs = {f'{a}:{b}': g for (a, b), g in EVS_HAND.items()}
 # Orgel-Paare (Leslie langsam/schnell) aus werkzeuge/orgel_leslie.py des Band-Repos: Rock-Orgel 18, sonst Drawbar 16
@@ -97,6 +106,7 @@ KIT_NAMEN = [(r'Room', 8), (r'Rock', 16), (r'Electro|Techno|Sequential', 24), (r
 kits = {}
 for z in csv.DictReader(open(ordner / 'EVS_Drumkits.csv', encoding='utf-8-sig'), delimiter=';'):
     kits[int(z['EVS_PC'])] = next((k for m, k in KIT_NAMEN if re.search(m, z['Wunschkit'])), 0)
+kits.update(KITS_HAND)
 (Path(__file__).resolve().parent.parent / 'js' / 'evs.js').write_text(
     '// Erzeugt von werkzeuge/yamaha_tabelle.py – nicht von Hand ändern.\n'
     '// EVS "CC0:Programm(0–127)" -> GM-Programm; EVS_KITS: EVS-Schlagzeugprogramm -> GS-Kit\n'

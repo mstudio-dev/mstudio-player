@@ -155,6 +155,13 @@ async function nimmAuf(dateien, mappe = null) {
 
 const standardName = (datei) => datei.replace(/\.[^.]+$/, '').replace(/_/g, ' ');
 
+/** Adresse der Aufnahme (MP3) zu jedem Titel der Mappe; liefert die geänderten Titel */
+function verknuepfeAufnahmen(mappe) {
+  const anders = titel.filter((t) => mappe.dateien.includes(t.datei) && t.mp3 !== mappe.aufnahmen?.[t.datei]);
+  for (const t of anders) { if (mappe.aufnahmen?.[t.datei]) t.mp3 = mappe.aufnahmen[t.datei]; else delete t.mp3; }
+  return anders;
+}
+
 /** Titel aus der Mappe: schöne Namen (sofern nicht selbst umbenannt) und Reihenfolge der Setlist, eigene Titel dahinter */
 async function ordneNachMappe(mappe) {
   const reihe = mappe.dateien.filter((d) => !TEXT_ENDUNG.test(d));
@@ -162,9 +169,59 @@ async function ordneNachMappe(mappe) {
     const name = mappe.namen?.[t.datei];
     if (name && reihe.includes(t.datei) && t.name === standardName(t.datei)) t.name = name;
   }
+  verknuepfeAufnahmen(mappe);
   const platz = (t) => { const i = reihe.indexOf(t.datei); return i < 0 ? reihe.length + t.platz : i; };
   titel.sort((a, b) => platz(a) - platz(b));
   for (const [i, t] of titel.entries()) { t.platz = i; await store.speichere(t); }
+}
+
+// --- MIDI oder Aufnahme (MP3) je Titel: mappe.json nennt unter „aufnahmen“ zur MIDI-Datei die Adresse der MP3 ---------
+
+/** Spielt der Titel gerade als Aufnahme? Mitleser zeigen immer, was der Master spielt. */
+const alsMp3 = (t = akt) => !!t?.mp3 && t.quelle === 'mp3' && !folgt();
+/** Transposition, die gerade klingt (eine Aufnahme hat ihre feste Tonart) */
+const tonart = () => (alsMp3() ? 0 : akt.tonart);
+
+/** MP3 vom Gerät, beim ersten Mal (oder bei neuer Fassung) vom Server; danach geht sie ohne Internet */
+async function holeMp3(t) {
+  const da = t.mp3Da ? await store.ladeMp3(t.id) : null;
+  if (da && t.mp3Da === t.mp3) return da;
+  $('t-status').textContent = 'Aufnahme wird geladen …';
+  try {
+    const url = t.mp3, r = await fetch(url);
+    if (!r.ok) throw new Error(`${url}: ${r.status}`);
+    const daten = await r.arrayBuffer();
+    t.mp3Da = url;
+    await store.speichereMp3(t, daten).catch((e) => { delete t.mp3Da; console.warn(e); }); // Speicher voll: trotzdem spielen
+    return daten;
+  } catch (e) {
+    if (da) return da;
+    throw e;
+  } finally { $('t-status').textContent = ''; }
+}
+
+function meldeStart(e) {
+  if (e.name === 'AbortError') return;
+  fehler(e, e.name === 'NotAllowedError' ? 'Bereit. Bitte noch einmal auf Abspielen tippen.'
+    : e.name === 'NotSupportedError' ? 'Dieses Audioformat kann der Browser nicht abspielen.' : undefined);
+}
+
+/** MIDI oder MP3: beim laufenden Titel an derselben Stelle umschalten, sonst den Titel auswählen (ohne Start) */
+async function waehleQuelle(t, quelle) {
+  if (folgt()) { melde(LESEN); return; }
+  if (t === akt && (t.quelle ?? 'midi') === quelle) return;
+  if (klopfen) beendeKlopfen(false);
+  t.quelle = quelle;
+  merke(t);
+  if (t !== akt) { await waehle(t).catch(fehler); return; }
+  const stelle = player.zeit(), lief = player.spielt;
+  if (lief) player.weckeTon().catch(console.warn);
+  try {
+    await waehle(t);
+    player.pos = stelle; // springe() ginge bei der Aufnahme erst, wenn ihre Länge bekannt ist
+    if (lief) { await player.play(); nachStart(); }
+    zeigeZeit();
+  } catch (e) { meldeStart(e); }
 }
 
 const grundeinstellung = () => ({ tempo: 100, tonart: 0, stumm: [], solo: [], laut: {}, klang: {} });
@@ -178,11 +235,20 @@ function zeigeListe() {
   $('b-ordnen').hidden = !titel.length;
   $('leer').hidden = titel.length > 0;
   $('liste').replaceChildren(...titel.map((t, i) => {
-    const b = el('button', { type: 'button', className: 'titel', onclick: () => (folgt() ? melde(LESEN) : waehle(t).then(() => player.play()).then(nachStart).catch(fehler)) },
-      el('span', { textContent: t.name }), el('small', { textContent: t.art === 'midi' ? `MIDI ${t.herkunft ?? ''}`.trim() : 'Audio',
+    const b = el('button', { type: 'button', className: 'titel', onclick: () => (folgt() ? melde(LESEN) : waehle(t).catch(fehler)) }, // nur auswählen, gestartet wird mit Abspielen
+      el('span', { textContent: t.name }), t.mp3 ? '' : el('small', { textContent: t.art === 'midi' ? `MIDI ${t.herkunft ?? ''}`.trim() : 'Audio',
         title: { GM: 'reines General MIDI', GS: 'Roland GS: passt am besten zu den eingebauten Klängen', Yamaha: 'Yamaha: Klänge werden auf GM umgesetzt', EVS: 'EVS-Mischung: Klänge werden auf GM umgesetzt' }[t.herkunft] ?? '' }));
     b.setAttribute('aria-current', String(t === akt));
     const li = el('li', {}, b);
+    if (t.mp3) {
+      li.className = 'mit-mp3';
+      li.append(el('div', { className: 'quelle', role: 'group', 'aria-label': `${t.name}: MIDI oder Aufnahme` },
+        ...[['midi', 'MIDI', 'MIDI: Instrumente, Tempo und Tonhöhe einstellbar'], ['mp3', 'MP3', 'Aufnahme (Stereo)']].map(([q, text, hilfe]) => {
+          const k = el('button', { type: 'button', textContent: text, title: hilfe, onclick: () => waehleQuelle(t, q) });
+          gedrueckt(k, (t.quelle ?? 'midi') === q);
+          return k;
+        })));
+    }
     if (ordnen) {
       const knopf = (text, fn, aus = false) => el('button', { type: 'button', textContent: text, 'aria-label': `${t.name}: ${text}`, disabled: aus, onclick: fn });
       li.append(el('div', { className: 'knoepfe werkzeug' },
@@ -242,13 +308,25 @@ async function waehle(t) {
   player.stopp();
   zeigePlay();
   const daten = await store.ladeDatei(t.id);
+  let mp3 = null;
+  if (alsMp3(t)) {
+    mp3 = await holeMp3(t).catch((e) => {
+      console.error(e);
+      if (nr !== wahlNr) return null;
+      t.quelle = 'midi';
+      merke(t);
+      melde('Die Aufnahme konnte nicht geladen werden (beim ersten Mal braucht es Internet). Es spielt die MIDI-Fassung.');
+      return null;
+    });
+  }
   if (nr !== wahlNr) return new Promise(() => {}); // inzwischen wurde etwas anderes gewählt
   midi = t.art === 'midi' ? leseMidi(daten) : null;
   if (midi && t.herkunft !== midi.herkunft) { t.herkunft = midi.herkunft; merke(t); }
   akt = t;
   schleife = {};
-  player.tempo = t.tempo / 100;
-  if (midi) {
+  player.tempo = mp3 ? 1 : t.tempo / 100;
+  if (mp3) player.lade('audio', { blob: new Blob([mp3], { type: 'audio/mpeg' }) }); // Text, Akkorde und Songteile kommen weiter aus der MIDI-Datei
+  else if (midi) {
     const gm = baueGM(midi, { transpose: t.tonart, klang: t.klang });
     player.lade('midi', { daten: gm, dauer: leseMidi(gm).dauer, roh: midi, transpose: t.tonart });
   }
@@ -260,14 +338,15 @@ async function waehle(t) {
   zeigeZeit();
 }
 
-async function wechsle(schritt, spielen = player.spielt) {
+/** Nächster/voriger Titel; startet nur von selbst bei „Danach weiterspielen“ */
+async function wechsle(schritt, spielen = false) {
   if (folgt()) return;
   const t = titel[titel.indexOf(akt) + schritt];
   if (!t) return;
   try {
     await waehle(t);
     if (spielen) { await player.play(); nachStart(); }
-  } catch (e) { fehler(e); }
+  } catch (e) { meldeStart(e); }
 }
 
 // --- Wiedergabe ------------------------------------------------------------------------
@@ -275,9 +354,7 @@ async function wechsle(schritt, spielen = player.spielt) {
 async function playPause() {
   if (!akt || folgt()) return;
   if (player.spielt) { player.pause(); gibBildschirmFrei(); zeigePlay(); return; }
-  try { await player.play(); nachStart(); } catch (e) {
-    if (e.name !== 'AbortError') fehler(e, e.name === 'NotSupportedError' ? 'Dieses Audioformat kann der Browser nicht abspielen.' : undefined);
-  }
+  try { await player.play(); nachStart(); } catch (e) { meldeStart(e); }
 }
 
 function nachStart() {
@@ -360,7 +437,7 @@ function zeilenInhalt(z) {
   if (a[0].pos > 0) teile.push(el('span', { className: 'seg' }, el('span', { className: 'akk', textContent: '\u00a0' }), z.text.slice(0, a[0].pos)));
   a.forEach((x, i) => {
     const stueck = z.text.slice(x.pos, a[i + 1]?.pos ?? z.text.length);
-    teile.push(el('span', { className: 'seg' }, el('span', { className: 'akk', textContent: akkordText(x.a, akt.tonart) }), stueck || '\u00a0'));
+    teile.push(el('span', { className: 'seg' }, el('span', { className: 'akk', textContent: akkordText(x.a, tonart()) }), stueck || '\u00a0'));
   });
   return teile;
 }
@@ -414,7 +491,7 @@ function zeigeText() {
   const choAkk = hatAkkorde(akt.text) && textArt !== 'karaoke';
   akkListe = [];
   for (const x of midi?.akkorde ?? []) {
-    const name = akkordText(x.a, akt.tonart);
+    const name = akkordText(x.a, tonart());
     if (name !== akkListe.at(-1)?.name) akkListe.push({ t: x.t, name });
   }
   $('b-akkorde').hidden = !choAkk && !akkListe.length;
@@ -583,6 +660,9 @@ $('b-lrc').onclick = () => {
 // --- Üben: Tempo, Tonhöhe, Schleife, Instrumente ------------------------------------------------
 
 function zeigeUeben() {
+  // Aufnahme: kein Üben-Bereich, der Text bekommt den Platz
+  document.body.classList.toggle('mp3', alsMp3());
+  if (alsMp3() && document.body.dataset.ansicht === 'ueben') ansicht('text');
   $('ueben-leer').hidden = true;
   $('ueben-inhalt').hidden = false;
   $('feld-tonart').hidden = !midi;
@@ -682,7 +762,7 @@ function neueFassung() {
   clearTimeout(fassungUhr);
   const t = akt;
   fassungUhr = setTimeout(() => {
-    if (t === akt && midi) player.ersetzeMidi(baueGM(midi, { transpose: t.tonart, klang: t.klang }), t.tonart).catch(fehler);
+    if (t === akt && midi && !alsMp3()) player.ersetzeMidi(baueGM(midi, { transpose: t.tonart, klang: t.klang }), t.tonart).catch(fehler);
   }, 200);
 }
 
@@ -708,7 +788,7 @@ $('b-zurueck').onclick = () => wechsle(-1);
 $('pos').oninput = () => { zieht = true; zeigeZeit(); };
 $('pos').onchange = () => { zieht = false; springeZu(Number($('pos').value)); };
 player.audio.addEventListener('loadedmetadata', () => { zeigeZeit(); if (akt) zeigeSchleife(); });
-player.audio.addEventListener('error', () => { if (akt?.art === 'audio') melde('Diese Audiodatei kann der Browser nicht abspielen.'); });
+player.audio.addEventListener('error', () => { if (player.art === 'audio') melde('Diese Audiodatei kann der Browser nicht abspielen.'); });
 
 $('laut').oninput = () => { player.setzeLautstaerke((Number($('laut').value) / 100) ** 2); localStorage.laut = $('laut').value; };
 $('weiter').onchange = () => { localStorage.weiter = $('weiter').checked ? '1' : ''; };
@@ -790,7 +870,7 @@ let gesendet = null;
 function bandTakt() {
   if (!(band instanceof Master) || !band.anzahl || !akt) return;
   const seit = performance.now() / 1000, pos = player.zeit(), g = gesendet;
-  const z = { typ: 'zustand', datei: akt.datei, name: akt.name, tonart: akt.tonart, tempo: player.tempo, dauer: player.dauer, spielt: player.spielt, pos, seit };
+  const z = { typ: 'zustand', datei: akt.datei, name: akt.name, tonart: tonart(), tempo: player.tempo, dauer: player.dauer, spielt: player.spielt, pos, seit };
   const erwartet = g && (g.spielt ? g.pos + (seit - g.seit) * g.tempo : g.pos);
   const anders = !g || g.datei !== z.datei || g.tonart !== z.tonart || g.tempo !== z.tempo || g.spielt !== z.spielt
     || g.dauer !== z.dauer || Math.abs(pos - erwartet) > 0.15;
@@ -881,6 +961,7 @@ function starteMitleser() {
   haltBildschirmWach();
   ansicht('text');
   zeigeBand();
+  if (akt) zeigeText(); // Akkorde in der Tonart des Titels, auch wenn hier die Aufnahme gewählt war
   return m;
 }
 
@@ -1118,6 +1199,14 @@ async function pruefeMappe() {
       $('b-textheft').href = `mappe/${mappe.textheft.split('?').map((x, i) => (i ? x : encodeURIComponent(x))).join('?')}`;
       $('b-textheft').hidden = false;
     }
+    // Schon geladene Titel: MP3-Wahl ohne erneutes Laden der Mappe auf den neuesten Stand bringen
+    await titelGeladen;
+    const anders = verknuepfeAufnahmen(mappe);
+    if (anders.length) {
+      await store.speichere(...anders).catch(console.warn);
+      zeigeListe();
+      if (anders.includes(akt) && akt.quelle === 'mp3' && !player.spielt) await waehle(akt).catch(fehler);
+    }
     // Wer die Probentitel hat, wählt seltener selbst Dateien: dann tritt dieser Knopf zurück
     $('b-dateien').classList.toggle('haupt', false);
     b.onclick = async () => {
@@ -1140,12 +1229,16 @@ async function pruefeMappe() {
 
 if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').catch(console.warn);
 
+let titelDa;
+const titelGeladen = new Promise((ok) => { titelDa = ok; });
 pruefeMappe();
 try {
   titel = await store.alleTitel();
+  titelDa();
   zeigeListe();
   if (titel.length) await waehle(titel[0]);
 } catch (e) { fehler(e, 'Die gespeicherten Titel konnten nicht geladen werden.'); }
+titelDa(); // auch nach einem Fehler: die Mappe bleibt ladbar
 
 // Band-Modus nach Neuladen fortsetzen (Mitleser nur mit Raumcode; per QR muss neu verbunden werden)
 if (localStorage.band === 'master') starteMaster();
