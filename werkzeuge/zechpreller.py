@@ -49,6 +49,28 @@ def schluessel(s):
     return re.sub(r'[^a-z0-9]', '', s)
 
 
+# Die Yamaha-Lyrics schreiben Umlaute meist um (fuer, schoen); im Player stehen sie wie bei der Schlagerparty als ä, ö, ü.
+# Kein Umlaut: ue nach e, a oder q (Feuer, Frauen, Queen) und diese fremdsprachigen und deutschen Wörter
+KEIN_UMLAUT = {'aeroplano', 'blue', 'blues', 'does', 'due', 'dues', 'goes', 'guess', 'heroes', 'joe', 'paella', 'poesie',
+               'shoes', 'soeben', 'statue', 'true', 'zuerst'}
+
+
+def umlaute(text):
+    """fuer → für, Gefuehl → Gefühl, Akkorde in [ ] und Zeitstempel bleiben unberührt"""
+    def teil(w):
+        w = re.sub(r'(?<![eaqEAQ])ue', 'ü', w)
+        for a, b in (('Ue', 'Ü'), ('ae', 'ä'), ('Ae', 'Ä'), ('oe', 'ö'), ('Oe', 'Ö')):
+            w = w.replace(a, b)
+        return w
+
+    def wort(m):                                        # ein Wort, auch wenn Akkorde darin stehen (Pael[G]la)
+        w = m.group(0)
+        if w[0] == '[' or re.sub(r'\[[^\]]*\]', '', w).lower() in KEIN_UMLAUT:
+            return w
+        return re.sub(r'\[[^\]]*\]|[^\[]+', lambda t: t.group(0) if t.group(0)[0] == '[' else teil(t.group(0)), w)
+    return re.sub(r'\[[^\]\n]*\]|[A-Za-zÄÖÜäöüß]+(?:(?:\[[^\]\n]*\])+[A-Za-zÄÖÜäöüß]+)*', wort, text)
+
+
 def teile_lrc(text):
     """LRC mit Akkorden -> (ChordPro-Text, LRC nur mit Textzeilen). Beide haben gleich viele Textzeilen."""
     cho, lrc = [], []
@@ -98,7 +120,7 @@ def baue_mappe(repo):
         if not quelle.exists():
             ohne.append(p.stem)
             continue
-        cho, lrc = teile_lrc(quelle.read_text(encoding='utf-8-sig'))
+        cho, lrc = teile_lrc(umlaute(quelle.read_text(encoding='utf-8-sig')))
         if not lrc.strip():                             # Instrumental: nur Akkorde, die zeigt die Leiste „jetzt / dann“ aus der MIDI-Datei
             ohne.append(p.stem)
             continue
