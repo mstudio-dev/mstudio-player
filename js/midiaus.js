@@ -1,11 +1,19 @@
 // MIDI-Ausgang: spielt die Originaldatei (z. B. EVS-Fassung) über ein MIDI-Gerät statt über die eingebauten Klänge.
 // Die Ereignisse gehen mit Zeitstempel etwas im Voraus an Web MIDI, das Betriebssystem sendet sie dann pünktlich
 // (kein Schwanken durch die Oberfläche). Beim Springen und Pausieren gehen alle Noten aus; beim Start mitten im Titel
-// werden Klänge, Regler und SysEx bis zu dieser Stelle nachgeschickt.
+// werden Klänge, Regler und SysEx bis zu dieser Stelle nachgeschickt. Nach einem Reset wartet das Nachschicken,
+// sonst verliert das Gerät die Einstellungen (Ketron EVS: stumm gezogene Spuren klangen mit voller Lautstärke).
 
 const VORLAUF = 0.12;      // Sekunden, die im Voraus übergeben werden
 const TAKT = 20;           // ms zwischen zwei Planungsrunden
+const NACH_RESET = 250;    // ms Pause nach einem Reset (in den EVS-Dateien: Einstellungen 250 ms nach dem GS-Reset)
 const DATENREGLER = new Set([6, 38, 96, 97, 98, 99, 100, 101]); // RPN/NRPN: Reihenfolge zählt, nichts zusammenfassen
+
+/** GM-/GM2-, GS- oder XG-Reset (SysEx ohne das F0) */
+const istReset = ({ sysex, d }) => sysex && (
+  (d[0] === 0x7e && d[2] === 0x09 && (d[3] === 0x01 || d[3] === 0x03)) ||
+  (d[0] === 0x41 && d[2] === 0x42 && d[3] === 0x12 && d[4] === 0x40 && d[5] === 0x00 && d[6] === 0x7f) ||
+  (d[0] === 0x43 && (d[1] & 0xf0) === 0x10 && d[2] === 0x4c && d[3] === 0 && d[4] === 0 && d[5] === 0x7e));
 
 export const midiMoeglich = () => typeof navigator.requestMIDIAccess === 'function';
 
@@ -48,12 +56,20 @@ export class MidiAus {
   start(pos, rate) {
     this.halt();
     this.rate = rate;
-    // Zustand bis zur Startstelle nachschicken, Noten erst danach
+    // Zustand bis zur Startstelle nachschicken, Noten erst danach. Resets im Abstand wie in der Datei, danach eine Pause
     const vorher = this.zustandBis(pos);
     const jetzt = performance.now();
-    for (const e of vorher) this.sende(e, jetzt);
+    let t = jetzt, reset0 = null;
+    for (const { e, t: et } of vorher) {
+      if (istReset(e)) {
+        reset0 ??= et;
+        const z = jetzt + (et - reset0) * 1000;
+        this.sende(e, z);
+        t = Math.max(t, z + NACH_RESET);
+      } else this.sende(e, t);
+    }
     this.pos0 = pos;
-    this.t0 = jetzt + 40 + vorher.length * 0.4; // Zeit fürs Nachschicken (DIN-MIDI: ca. 1 ms je Meldung)
+    this.t0 = t + 40 + vorher.length * 0.4; // Zeit fürs Nachschicken (DIN-MIDI: ca. 1 ms je Meldung)
     let i = 0;
     while (i < this.ev.length && this.ev[i].t < pos) i++;
     this.i = i;
@@ -138,7 +154,7 @@ export class MidiAus {
     try { this.aus.send(msg, zeit); } catch (f) { console.warn('MIDI', f); }
   }
 
-  /** Was bis zur Stelle pos eingestellt wurde, ohne Noten: SysEx, Bank/Programm, letzte Reglerwerte, Pitch Bend */
+  /** Was bis zur Stelle pos eingestellt wurde ({e, t}), ohne Noten: SysEx, Bank/Programm, letzte Reglerwerte, Pitch Bend */
   zustandBis(pos) {
     const behalten = [], letzte = new Map();
     for (let i = 0; i < this.ev.length && this.ev[i].t < pos; i++) {
@@ -150,6 +166,6 @@ export class MidiAus {
       } else if (e.art === 12) letzte.set(`p${e.k}`, i);
       else if (e.art === 14) letzte.set(`b${e.k}`, i);
     }
-    return [...behalten, ...letzte.values()].sort((x, y) => x - y).map((i) => this.ev[i].e);
+    return [...behalten, ...letzte.values()].sort((x, y) => x - y).map((i) => this.ev[i]);
   }
 }
