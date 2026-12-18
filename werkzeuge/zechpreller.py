@@ -8,6 +8,7 @@ Aufruf:  python3 werkzeuge/zechpreller.py <Pfad zum Repo zechpreller-evs>      (
   Beides ist nötig: Der Player übernimmt aus .lrc nur Text und Zeiten, die Akkorde in eckigen Klammern nicht
 - aufnahmen/: EVS-Aufnahmen aus audio/mp3/komplett/, im Player je Titel als „MP3“ wählbar (keine eigene Seite, keine
   Übungs-MP3s mit Klick: die Band hat keinen Live-Schlagzeuger)
+- Programme aus setlisten/*.txt (z. B. Weinfest.txt): im Player wählbar, Titel nach Sets gegliedert
 """
 import json, os, re, shutil, subprocess, sys, urllib.parse
 from pathlib import Path
@@ -136,9 +137,39 @@ def baue_mappe(repo):
     schreibe(mappe / 'mappe.json', json.dumps({
         'name': f'{BAND}-Titel', 'dateien': [p.name for p in titel] + texte,
         'namen': {p.name: NAMEN[p.stem] for p in titel if p.stem in NAMEN},
-        'aufnahmen': aufnahmen}, ensure_ascii=False, indent=1))
+        'aufnahmen': aufnahmen, 'programme': lies_programme(repo, titel)}, ensure_ascii=False, indent=1))
     print(f'mappe: {len(titel)} Titel, {len(texte) // 2} Texte' + (f', ohne Text: {", ".join(ohne)}' if ohne else ''))
     return titel
+
+
+def lies_programme(repo, titel):
+    """setlisten/<Programm>.txt: "## Set-Name", darunter Titel (Anzeigename oder Dateiname), "# …" ist eine Anmerkung"""
+    nach_name = {}
+    for p in titel:
+        nach_name[schluessel(p.stem)] = p.name
+        nach_name[schluessel(NAMEN.get(p.stem, p.stem))] = p.name
+    programme, fehler = [], []
+    for datei in sorted((repo / 'setlisten').glob('*.txt')):
+        sets = []
+        for nr, zeile in enumerate(datei.read_text(encoding='utf-8-sig').splitlines(), 1):
+            zeile = zeile.strip()
+            if zeile.startswith('##'):
+                sets.append({'name': zeile.lstrip('#').strip(), 'dateien': []})
+            elif zeile and not zeile.startswith('#'):
+                mid = nach_name.get(schluessel(zeile))
+                if not mid:
+                    fehler.append(f'{datei.name} Zeile {nr}: „{zeile}“ gibt es nicht in midi-evs/')
+                elif not sets:
+                    fehler.append(f'{datei.name} Zeile {nr}: Titel vor der ersten Set-Überschrift (## …)')
+                else:
+                    sets[-1]['dateien'].append(mid)
+        sets = [x for x in sets if x['dateien']]
+        if sets:
+            programme.append({'name': datei.stem, 'sets': sets})
+            print(f'programm {datei.stem}: {len(sets)} Sets, {sum(len(x["dateien"]) for x in sets)} Titel')
+    if fehler:
+        sys.exit('Abbruch, Setliste prüfen:\n' + '\n'.join(fehler))
+    return programme
 
 
 def baue_aufnahmen(repo, titel):

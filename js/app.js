@@ -24,14 +24,25 @@ let midi = null;       // gelesene MIDI-Datei
 let schleife = {};     // {a, b} in Sekunden
 let zieht = false;     // Positionsregler wird bewegt
 let wahlNr = 0;
+// Programme (z. B. Weinfest) aus mappe.json: Titel nach Sets gegliedert; offline aus dem letzten Stand
+let programme = (() => { try { return JSON.parse(localStorage.programme || '[]'); } catch { return []; } })();
+let programm = localStorage.programm || '';  // '' = alle Titel
+let stelle = -1;                              // Platz des gewählten Titels in der Ansicht (ein Titel kann zweimal vorkommen)
 
 const player = new Player({
   beiEnde() {
     zeigePlay();
     zeigeZeit();
-    const i = titel.indexOf(akt);
-    if ($('weiter').checked && i < titel.length - 1) wechsle(1, true);
-    else gibBildschirmFrei();
+    const a = titelFolge(), i = aktStelle();
+    const naechster = a[i + 1];
+    if ($('weiter').checked && naechster && naechster.set === a[i].set) wechsle(1, true);
+    else {
+      gibBildschirmFrei();
+      if ($('weiter').checked && naechster) { // Set zu Ende: den ersten Titel des nächsten Sets bereitlegen, nicht starten
+        melde(`${a[i].set} ist zu Ende. Als Nächstes: ${naechster.set}`);
+        wechsle(1);
+      }
+    }
   },
   beiStatus(text) { $('t-status').textContent = text; },
 });
@@ -228,17 +239,40 @@ const grundeinstellung = () => ({ tempo: 100, tonart: 0, stumm: [], solo: [], la
 
 // --- Titelliste --------------------------------------------------------------------
 
+/** Titel in der Reihenfolge der Ansicht: alle Titel oder das gewählte Programm ({t, set}) */
+function titelFolge() {
+  const p = programm && programme.find((x) => x.name === programm);
+  if (!p) return titel.map((t) => ({ t, set: '' }));
+  return p.sets.flatMap((x) => x.dateien.map((d) => ({ t: titel.find((t) => t.datei === d), set: x.name })).filter((x) => x.t));
+}
+
+function aktStelle() {
+  const a = titelFolge();
+  if (a[stelle]?.t !== akt) stelle = a.findIndex((x) => x.t === akt);
+  return stelle;
+}
+
+function zeigeProgramme() {
+  if (programm && !programme.some((x) => x.name === programm)) programm = '';
+  $('programm').hidden = !programme.length || !titel.length;
+  $('programm').replaceChildren(el('option', { value: '', textContent: 'Alle Titel' }),
+    ...programme.map((x) => el('option', { value: x.name, textContent: x.name })));
+  $('programm').value = programm;
+}
+
 function zeigeListe() {
-  const ordnen = $('b-ordnen').getAttribute('aria-pressed') === 'true' && titel.length > 0;
+  zeigeProgramme();
+  const ordnen = !programm && $('b-ordnen').getAttribute('aria-pressed') === 'true' && titel.length > 0; // Programme kommen fertig vom Server
   gedrueckt($('b-ordnen'), ordnen);
   $('b-ordnen').textContent = ordnen ? 'Fertig' : 'Liste bearbeiten';
-  $('b-ordnen').hidden = !titel.length;
+  $('b-ordnen').hidden = !titel.length || !!programm;
   $('leer').hidden = titel.length > 0;
-  $('liste').replaceChildren(...titel.map((t, i) => {
-    const b = el('button', { type: 'button', className: 'titel', onclick: () => (folgt() ? melde(LESEN) : waehle(t).catch(fehler)) }, // nur auswählen, gestartet wird mit Abspielen
+  const a = titelFolge(), hier = aktStelle();
+  $('liste').replaceChildren(...a.flatMap(({ t, set }, i) => {
+    const b = el('button', { type: 'button', className: 'titel', onclick: () => { if (folgt()) { melde(LESEN); return; } stelle = i; waehle(t).catch(fehler); } }, // nur auswählen, gestartet wird mit Abspielen
       el('span', { textContent: t.name }), t.mp3 ? '' : el('small', { textContent: t.art === 'midi' ? `MIDI ${t.herkunft ?? ''}`.trim() : 'Audio',
         title: { GM: 'reines General MIDI', GS: 'Roland GS: passt am besten zu den eingebauten Klängen', Yamaha: 'Yamaha: Klänge werden auf GM umgesetzt', EVS: 'EVS-Mischung: Klänge werden auf GM umgesetzt' }[t.herkunft] ?? '' }));
-    b.setAttribute('aria-current', String(t === akt));
+    b.setAttribute('aria-current', String(i === hier));
     const li = el('li', {}, b);
     if (t.mp3) {
       li.className = 'mit-mp3';
@@ -257,7 +291,7 @@ function zeigeListe() {
         knopf('Umbenennen', () => benenneUm(t)),
         knopf('Entfernen', () => entferne(t))));
     }
-    return li;
+    return set && set !== a[i - 1]?.set ? [el('li', { className: 'set-kopf', textContent: set }), li] : [li];
   }));
   zeigeKnoepfe();
 }
@@ -341,8 +375,9 @@ async function waehle(t) {
 /** Nächster/voriger Titel; startet nur von selbst bei „Danach weiterspielen“ */
 async function wechsle(schritt, spielen = false) {
   if (folgt()) return;
-  const t = titel[titel.indexOf(akt) + schritt];
+  const i = aktStelle() + schritt, t = titelFolge()[i]?.t;
   if (!t) return;
+  stelle = i;
   try {
     await waehle(t);
     if (spielen) { await player.play(); nachStart(); }
@@ -368,10 +403,10 @@ function zeigePlay() {
 }
 
 function zeigeKnoepfe() {
-  const i = titel.indexOf(akt);
+  const i = aktStelle();
   for (const id of ['b-play', 'b-stopp', 'pos', 'b-text', 'b-reset']) $(id).disabled = !akt || folgt();
   $('b-zurueck').disabled = i <= 0 || folgt();
-  $('b-vor').disabled = i < 0 || i >= titel.length - 1 || folgt();
+  $('b-vor').disabled = i < 0 || i >= titelFolge().length - 1 || folgt();
 }
 
 let textZeile = -1;
@@ -791,6 +826,13 @@ player.audio.addEventListener('loadedmetadata', () => { zeigeZeit(); if (akt) ze
 player.audio.addEventListener('error', () => { if (player.art === 'audio') melde('Diese Audiodatei kann der Browser nicht abspielen.'); });
 
 $('laut').oninput = () => { player.setzeLautstaerke((Number($('laut').value) / 100) ** 2); localStorage.laut = $('laut').value; };
+$('programm').onchange = () => {
+  programm = $('programm').value;
+  localStorage.programm = programm;
+  stelle = -1;
+  zeigeListe();
+  $('liste').querySelector('[aria-current=true]')?.scrollIntoView({ block: 'nearest' });
+};
 $('weiter').onchange = () => { localStorage.weiter = $('weiter').checked ? '1' : ''; };
 $('laut').value = localStorage.laut ?? 100;
 player.setzeLautstaerke((Number($('laut').value) / 100) ** 2);
@@ -1199,6 +1241,9 @@ async function pruefeMappe() {
       $('b-textheft').href = `mappe/${mappe.textheft.split('?').map((x, i) => (i ? x : encodeURIComponent(x))).join('?')}`;
       $('b-textheft').hidden = false;
     }
+    programme = mappe.programme ?? [];
+    localStorage.programme = JSON.stringify(programme);
+    zeigeListe();
     // Schon geladene Titel: MP3-Wahl ohne erneutes Laden der Mappe auf den neuesten Stand bringen
     await titelGeladen;
     const anders = verknuepfeAufnahmen(mappe);
