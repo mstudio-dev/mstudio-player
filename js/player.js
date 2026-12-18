@@ -79,6 +79,7 @@ export class Player {
     if (this.laeuft) this.pause();
     this.mout?.halt();
     this.mout = aus ? new MidiAus(aus, { beiEnde: () => { if (this.perMidi && this.laeuft) this.ende(); } }) : null;
+    this.mout?.bereit(); // gleich öffnen, nicht erst beim ersten Abspielen
     if (this.mout) {
       if (this.roh) this.mout.lade(this.roh, this.transpose);
       this.mout.setzeMix(this.mix, this.lautstaerke);
@@ -145,6 +146,8 @@ export class Player {
     const nr = ++this.auftrag;
     if (this.fern) return;
     if (this.perMidi) {
+      await this.mout.bereit();
+      if (nr !== this.auftrag || !this.perMidi) return; // inzwischen anderer Auftrag
       this.mout.start(this.pos, this.tempo);
       this.spielt = true;
       return;

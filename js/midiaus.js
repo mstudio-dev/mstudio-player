@@ -6,6 +6,7 @@
 
 const VORLAUF = 0.12;      // Sekunden, die im Voraus übergeben werden
 const TAKT = 20;           // ms zwischen zwei Planungsrunden
+const NACH_OEFFNEN = 300; // ms nach dem Öffnen des Anschlusses, bevor der Titel beginnt
 const NACH_RESET = 250;    // ms Pause nach einem Reset (in den EVS-Dateien: Einstellungen 250 ms nach dem GS-Reset)
 const DATENREGLER = new Set([6, 38, 96, 97, 98, 99, 100, 101]); // RPN/NRPN: Reihenfolge zählt, nichts zusammenfassen
 
@@ -36,6 +37,17 @@ export class MidiAus {
     this.gesamt = 1;        // Lautstärke-Regler des Players
     this.cc7 = new Array(16).fill(100);
     this.klingt = new Set(); // k * 128 + Note
+  }
+
+  /** Öffnet den Anschluss, falls noch zu. Sonst öffnet ihn der Browser erst bei der ersten Meldung und schickt alles bis
+   *  dahin Gesammelte auf einmal: Reset, Bank und Programm ohne Pause, das EVS verlor dabei die Bank (erster Titel nach
+   *  dem Öffnen der Seite: Honky-Tonk statt E-Piano in „Baila Morena“). */
+  async bereit() {
+    if (this.aus.connection === 'open') return;
+    try {
+      await this.aus.open();
+      await new Promise((ok) => setTimeout(ok, NACH_OEFFNEN));
+    } catch (e) { console.warn('MIDI öffnen', e); }
   }
 
   /** m: gelesene Originaldatei (leseMidi) */
