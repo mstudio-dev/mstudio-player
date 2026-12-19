@@ -36,7 +36,7 @@ export class MidiAus {
     this.mix = new Map();   // Kanal -> {stumm, laut}
     this.gesamt = 1;        // Lautstärke-Regler des Players
     this.cc7 = new Array(16).fill(100);
-    this.klingt = new Set(); // k * 128 + Note
+    this.klingt = new Map(); // k * 128 + Note -> Zeitstempel des Anschlags
   }
 
   /** Öffnet den Anschluss, falls noch zu. Sonst öffnet ihn der Browser erst bei der ersten Meldung und schickt alles bis
@@ -141,7 +141,7 @@ export class MidiAus {
 
   alleAus() {
     try {
-      for (const n of this.klingt) this.aus.send([0x80 | (n >> 7), n & 127, 0]);
+      for (const [n, z] of this.klingt) this.noteAus(n, z);
       this.klingt.clear();
       for (let k = 0; k < 16; k++) { this.aus.send([0xb0 | k, 64, 0]); this.aus.send([0xb0 | k, 123, 0]); }
     } catch { /* Gerät getrennt */ }
@@ -162,8 +162,17 @@ export class MidiAus {
     if (!this.laeuft) return;
     try {
       for (let k = 0; k < 16; k++) this.aus.send([0xb0 | k, 7, this.lautVon(k, this.cc7[k])]);
-      for (const n of [...this.klingt]) if (this.mix.get(n >> 7)?.stumm) { this.aus.send([0x80 | (n >> 7), n & 127, 0]); this.klingt.delete(n); }
+      for (const [n, z] of [...this.klingt]) if (this.mix.get(n >> 7)?.stumm) { this.noteAus(n, z); this.klingt.delete(n); }
     } catch { /* Gerät getrennt */ }
+  }
+
+  /** Note sofort aus. War ihr Anschlag schon im Voraus übergeben, aber noch nicht gesendet, kommt er erst danach an
+   *  (Chrome kann Geplantes nicht zurückholen, clear() fehlt): dann ein zweites Aus direkt hinter den Anschlag, sonst
+   *  hängt die Note (Springen während des Spielens, „Wolke 7“). */
+  noteAus(n, z) {
+    const msg = [0x80 | (n >> 7), n & 127, 0];
+    this.aus.send(msg);
+    if (z > performance.now()) this.aus.send(msg, z + 1);
   }
 
   lautVon(k, wert) { return Math.max(0, Math.min(127, Math.round(wert * (this.mix.get(k)?.laut ?? 1) * this.gesamt))); }
@@ -182,7 +191,7 @@ export class MidiAus {
         }
         if (e.art === 9 && v > 0) {
           if (this.mix.get(e.k)?.stumm) return;
-          this.klingt.add(e.k * 128 + a);
+          this.klingt.set(e.k * 128 + a, zeit ?? 0);
         } else if (e.art === 8 || e.art === 9) this.klingt.delete(e.k * 128 + a);
         if (e.art === 11 && a === 7) { this.cc7[e.k] = v; v = this.lautVon(e.k, v); }
         msg = [st, a, v];
