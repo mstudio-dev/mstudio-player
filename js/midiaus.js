@@ -56,7 +56,32 @@ export class MidiAus {
     this.m = m;
     this.transpose = transpose;
     this.ev = m.events.filter((e) => e.art || (e.sysex && e.d.length && e.d[e.d.length - 1] === 0xf7)).map((e) => ({ e, t: m.sek(e.tick) }));
+    this.klaengeNochmal();
     this.ende = this.ev.length ? this.ev[this.ev.length - 1].t : 0;
+  }
+
+  /** Bank und Programm aller Kanäle kurz vor der ersten Note noch einmal. Das Ketron EVS verlor beim ersten Laden eines
+   *  Klangs manchmal die Bank (CC0), der Programmwechsel kam an: Honky-Tonk statt E-Piano in „Baila Morena“ und
+   *  „Beautiful Body“, Slap- statt Fusion-Bass in „Aber bitte mit Sahne“; nach einem Neustart stimmte es. */
+  klaengeNochmal() {
+    const n1 = this.ev.findIndex(({ e }) => e.art === 9 && e.v > 0);
+    if (n1 < 0) return;
+    const bank = new Map(), prg = new Map();
+    let letzte = 0;
+    for (let i = 0; i < n1; i++) {
+      const { e, t } = this.ev[i];
+      if (e.art === 11 && e.a === 0) bank.set(e.k, e);
+      else if (e.art === 12) { prg.set(e.k, e); letzte = t; }
+    }
+    const t1 = this.ev[n1].t, t = Math.max(letzte + 0.3, t1 - 0.25);
+    if (!prg.size || t > t1 - 0.05) return; // kein Platz vor der ersten Note
+    const neu = [];
+    for (const [k, p] of prg) {
+      if (bank.has(k)) neu.push({ e: bank.get(k), t });
+      neu.push({ e: p, t });
+    }
+    this.ev.splice(n1, 0, ...neu);
+    this.ev.sort((x, y) => x.t - y.t); // stabil: die Kopien bleiben vor Noten auf derselben Zeit
   }
 
   /** Stelle im Titel (Sekunden der Originaldatei) */
