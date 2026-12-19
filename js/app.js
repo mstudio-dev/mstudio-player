@@ -405,7 +405,7 @@ function zeigePlay() {
 function zeigeKnoepfe() {
   const i = aktStelle();
   for (const id of ['b-play', 'b-stopp', 'pos', 'b-text', 'b-reset']) $(id).disabled = !akt || folgt();
-  $('b-zurueck').disabled = i <= 0 || folgt();
+  $('b-zurueck').disabled = (i <= 0 && !akt) || folgt();
   $('b-vor').disabled = i < 0 || i >= titelFolge().length - 1 || folgt();
 }
 
@@ -818,7 +818,13 @@ $('b-ordnen').onclick = () => { gedrueckt($('b-ordnen'), $('b-ordnen').getAttrib
 $('b-play').onclick = playPause;
 $('b-stopp').onclick = () => { if (folgt()) return; player.stopp(); gibBildschirmFrei(); zeigePlay(); zeigeZeit(); };
 $('b-vor').onclick = () => wechsle(1);
-$('b-zurueck').onclick = () => wechsle(-1);
+// Wie am CD-Spieler: erst an den Titelanfang (angehalten), erst von dort zum vorigen Titel
+$('b-zurueck').onclick = () => {
+  if (folgt()) return;
+  if (akt && (player.spielt || player.zeit() > 1)) {
+    player.stopp(); gibBildschirmFrei(); zeigePlay(); zeigeZeit(); zeigeKnoepfe();
+  } else wechsle(-1);
+};
 
 $('pos').oninput = () => { zieht = true; zeigeZeit(); };
 $('pos').onchange = () => { zieht = false; springeZu(Number($('pos').value)); };
