@@ -8,6 +8,7 @@ const VORLAUF = 0.12;      // Sekunden, die im Voraus übergeben werden
 const TAKT = 20;           // ms zwischen zwei Planungsrunden
 const NACH_OEFFNEN = 300; // ms nach dem Öffnen des Anschlusses, bevor der Titel beginnt
 const NACH_RESET = 250;    // ms Pause nach einem Reset (in den EVS-Dateien: Einstellungen 250 ms nach dem GS-Reset)
+const NOCHMAL = 300;      // ms nach dem Nachschicken, dann Bank und Programm ein zweites Mal
 const DATENREGLER = new Set([6, 38, 96, 97, 98, 99, 100, 101]); // RPN/NRPN: Reihenfolge zählt, nichts zusammenfassen
 
 /** GM-/GM2-, GS- oder XG-Reset (SysEx ohne das F0) */
@@ -60,28 +61,30 @@ export class MidiAus {
     this.ende = this.ev.length ? this.ev[this.ev.length - 1].t : 0;
   }
 
-  /** Bank und Programm aller Kanäle kurz vor der ersten Note noch einmal. Das Ketron EVS verlor beim ersten Laden eines
+  /** Bank und Programm jedes Kanals kurz vor seiner ersten Note noch einmal. Das Ketron EVS verlor beim ersten Laden eines
    *  Klangs manchmal die Bank (CC0), der Programmwechsel kam an: Honky-Tonk statt E-Piano in „Baila Morena“ und
    *  „Beautiful Body“, Slap- statt Fusion-Bass in „Aber bitte mit Sahne“; nach einem Neustart stimmte es. */
   klaengeNochmal() {
-    const n1 = this.ev.findIndex(({ e }) => e.art === 9 && e.v > 0);
-    if (n1 < 0) return;
-    const bank = new Map(), prg = new Map();
-    let letzte = 0;
-    for (let i = 0; i < n1; i++) {
-      const { e, t } = this.ev[i];
+    // je Kanal vor dessen eigener erster Note: Klänge, die erst nach dem Einzähler gewählt werden, fehlten sonst
+    // („Himbeereis“: Philarmonic auf K13 kommt bei 2,0 s, der Einzähler beginnt bei 1,9 s -> Solo-Violine)
+    const bank = new Map(), prg = new Map(), neu = [], fertig = new Set();
+    for (const { e, t } of this.ev) {
+      if (e.sysex || fertig.has(e.k)) continue;
       if (e.art === 11 && e.a === 0) bank.set(e.k, e);
-      else if (e.art === 12) { prg.set(e.k, e); letzte = t; }
+      else if (e.art === 12) prg.set(e.k, { e, t });
+      else if (e.art === 9 && e.v > 0) {
+        fertig.add(e.k);
+        const p = prg.get(e.k);
+        if (!p) continue;
+        const z = Math.max(p.t + 0.3, t - 0.25);
+        if (z > t - 0.05) continue; // kein Platz vor der ersten Note
+        if (bank.has(e.k)) neu.push({ e: bank.get(e.k), t: z });
+        neu.push({ e: p.e, t: z });
+      }
     }
-    const t1 = this.ev[n1].t, t = Math.max(letzte + 0.3, t1 - 0.25);
-    if (!prg.size || t > t1 - 0.05) return; // kein Platz vor der ersten Note
-    const neu = [];
-    for (const [k, p] of prg) {
-      if (bank.has(k)) neu.push({ e: bank.get(k), t });
-      neu.push({ e: p, t });
-    }
-    this.ev.splice(n1, 0, ...neu);
-    this.ev.sort((x, y) => x.t - y.t); // stabil: die Kopien bleiben vor Noten auf derselben Zeit
+    if (!neu.length) return;
+    this.ev.push(...neu);
+    this.ev.sort((x, y) => x.t - y.t); // stabil; die Kopien liegen mindestens 50 ms vor der Note ihres Kanals
   }
 
   /** Stelle im Titel (Sekunden der Originaldatei) */
@@ -103,10 +106,24 @@ export class MidiAus {
         const z = jetzt + (et - reset0) * 1000;
         this.sende(e, z);
         t = Math.max(t, z + NACH_RESET);
-      } else this.sende(e, t);
+      } else { this.sende(e, t); t += 1; } // nicht alles auf einen Zeitpunkt: im Schwall verlor das EVS die Bank
+    }
+    // Bank und Programm nach dem Schwall noch einmal (wie klaengeNochmal beim Start von vorn): „Himbeereis“, Streicher
+    // nach einem Sprung in den Titel mit falschem Klang
+    const bank = new Map(), prg = new Map();
+    for (const { e } of vorher) {
+      if (e.art === 11 && e.a === 0) bank.set(e.k, e);
+      else if (e.art === 12) prg.set(e.k, e);
+    }
+    if (prg.size) {
+      t += NOCHMAL;
+      for (const [k, p] of prg) {
+        if (bank.has(k)) { this.sende(bank.get(k), t); t += 1; }
+        this.sende(p, t); t += 1;
+      }
     }
     this.pos0 = pos;
-    this.t0 = t + 40 + vorher.length * 0.4; // Zeit fürs Nachschicken (DIN-MIDI: ca. 1 ms je Meldung)
+    this.t0 = t + 40;
     let i = 0;
     while (i < this.ev.length && this.ev[i].t < pos) i++;
     this.i = i;
