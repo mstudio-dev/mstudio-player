@@ -153,6 +153,15 @@ dialog form { display: grid; gap: 12px; }
 #da-liste .wahl { display: flex; align-items: center; gap: 10px; min-height: 44px; padding: 6px 10px; border: 1px solid var(--linie); border-radius: 8px; cursor: pointer; }
 #da-liste .wahl:has(input:checked) { border-color: var(--akzent); }
 #da-liste input { accent-color: var(--akzent); width: 20px; height: 20px; }
+#d-monitor { width: min(760px, 96vw); }
+#dm-rahmen { max-height: 50vh; overflow: auto; border: 1px solid var(--linie); border-radius: 8px; margin: 10px 0; }
+#dm-tabelle { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+#dm-tabelle th { position: sticky; top: 0; background: var(--flaeche); text-align: left; font-weight: 600; }
+#dm-tabelle th, #dm-tabelle td { padding: 4px 8px; border-bottom: 1px solid var(--linie); vertical-align: top; }
+#dm-tabelle td:nth-child(-n+2) { text-align: right; white-space: nowrap; }
+#dm-tabelle td:last-child { font-family: ui-monospace, monospace; color: var(--leise); white-space: nowrap; }
+#dm-tabelle tr.neu td { border-top: 2px solid var(--akzent); }
+#dm-tabelle tr.kurz td:nth-child(2) { color: var(--akzent); font-weight: 600; }
 #da-meldung { color: var(--akzent); font-weight: 600; white-space: pre-line; }
 #da-meldung:empty { display: none; }
 /* Aufnahme (MP3): kein Üben-Bereich */

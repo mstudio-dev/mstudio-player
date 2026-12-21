@@ -192,7 +192,22 @@
   <p id="da-meldung" role="alert"></p>
   <div class="knoepfe">
     <button type="button" id="da-suchen">MIDI-Geräte suchen</button>
+    <button type="button" id="da-monitor">MIDI-Monitor</button>
     <button type="button" id="da-schliessen">Schließen</button>
+  </div>
+</dialog>
+
+<dialog id="d-monitor" aria-labelledby="dm-h">
+  <h2 id="dm-h">MIDI-Monitor</h2>
+  <p class="hinweis">Zeigt, was angeschlossene MIDI-Geräte senden, etwa ein Fußschalter. Jeden Schalter einzeln treten, dann die Kombinationen. Die Spalte „Abstand“ zeigt, wie kurz nacheinander die Meldungen kamen. Bluetooth-Geräte erst im System koppeln, am Mac unter Audio-MIDI-Setup → Fenster → MIDI-Studio einblenden → Bluetooth.</p>
+  <p id="dm-geraete" class="hinweis" aria-live="polite"></p>
+  <div id="dm-rahmen"><table id="dm-tabelle">
+    <thead><tr><th scope="col">Zeit</th><th scope="col">Abstand</th><th scope="col">Meldung</th><th scope="col">Bytes</th></tr></thead>
+    <tbody id="dm-liste" aria-live="polite"></tbody>
+  </table></div>
+  <div class="knoepfe">
+    <button type="button" id="dm-leeren">Leeren</button>
+    <button type="button" id="dm-schliessen">Schließen</button>
   </div>
 </dialog>
 

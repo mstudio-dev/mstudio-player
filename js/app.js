@@ -4,6 +4,7 @@ import { akkordText, leseZeile, istDeutsch } from './akkorde.js';
 import * as store from './store.js';
 import { Master, Mitleser, MAX_MITLESER } from './band.js';
 import { midiMoeglich, midiZugriff } from './midiaus.js';
+import { MidiMonitor } from './midimonitor.js';
 
 const $ = (id) => document.getElementById(id);
 const el = (tag, eig = {}, ...kinder) => {
@@ -1187,7 +1188,7 @@ function zeigeAusgabe() {
     : !midiGeraete ? 'Gerät per USB anschließen, dann „MIDI-Geräte suchen“.'
       : liste.length ? 'Über das MIDI-Gerät spielt die Originaldatei mit dessen eigenen Klängen (EVS-Dateien also mit den EVS-Klängen). Tempo, Tonhöhe, Stumm/Solo und Lautstärke wirken mit. EVS: am einfachsten per USB-C-Kabel an „USB TO HOST“. An der DIN-Buchse MIDI IN muss im EVS-Editor unter Preferences „5-pin MIDI: GM“ stehen. Empfangskanäle dort auf „All“.'
         : 'Kein MIDI-Gerät gefunden. Ist es per USB angeschlossen und eingeschaltet?';
-  $('da-suchen').hidden = !midiMoeglich();
+  $('da-suchen').hidden = $('da-monitor').hidden = !midiMoeglich();
   if (midi) zeigeKanaele(), wendeMixAn();
 }
 
@@ -1218,6 +1219,35 @@ $('da-suchen').onclick = async () => {
   try { await sucheMidi(); } catch (e) { fehler(e, e.name === 'SecurityError' || e.name === 'NotAllowedError' ? 'MIDI ist für diese Seite nicht erlaubt. Bitte in den Einstellungen des Browsers freigeben.' : undefined); }
   zeigeAusgabe();
 };
+// MIDI-Monitor: zeigt eingehende Meldungen (Fußschalter einrichten), der Player reagiert noch nicht darauf
+let monitor = null;
+const MONITOR_ZEILEN = 200;
+$('da-monitor').onclick = async () => {
+  try { if (!midiGeraete) await sucheMidi(); } catch (e) { fehler(e, e.name === 'SecurityError' || e.name === 'NotAllowedError' ? 'MIDI ist für diese Seite nicht erlaubt. Bitte in den Einstellungen des Browsers freigeben.' : undefined); return; }
+  zeigeAusgabe();
+  $('dm-liste').replaceChildren();
+  monitor?.stopp();
+  const mon = monitor = new MidiMonitor(midiGeraete, {
+    geraete: (namen) => { $('dm-geraete').textContent = namen.length ? `Eingänge: ${namen.join(', ')}` : 'Kein MIDI-Eingang gefunden. Ist das Gerät angeschlossen bzw. gekoppelt?'; },
+    zeile: ({ zeit, abstand, geraet, text, roh }) => {
+      const ms = abstand === null ? '' : abstand < 1000 ? `${Math.round(abstand)} ms` : `${(abstand / 1000).toFixed(1)} s`;
+      const z = el('tr', { className: abstand === null || abstand > 500 ? 'neu' : abstand < 100 ? 'kurz' : '' },
+        el('td', {}, `${zeit.toFixed(2)} s`), el('td', {}, ms), el('td', {}, mon.hoert.size > 1 ? `${geraet}: ${text}` : text), el('td', {}, roh));
+      const liste = $('dm-liste'), rahmen = $('dm-rahmen');
+      const unten = rahmen.scrollTop + rahmen.clientHeight >= rahmen.scrollHeight - 4;
+      liste.append(z);
+      while (liste.children.length > MONITOR_ZEILEN) liste.firstChild.remove();
+      if (unten) rahmen.scrollTop = rahmen.scrollHeight;
+    },
+  });
+  monitor.start();
+  $('d-monitor').showModal();
+};
+$('dm-leeren').onclick = () => { $('dm-liste').replaceChildren(); if (monitor) monitor.letzte = null; };
+const monitorAus = () => { monitor?.stopp(); monitor = null; };
+$('dm-schliessen').onclick = () => { monitorAus(); $('d-monitor').close(); };
+$('d-monitor').addEventListener('close', () => { if (!$('d-monitor').open) monitorAus(); }); // auch Esc
+
 // gewähltes Gerät beim Start wieder nehmen (ohne Nachfrage, wenn der Browser MIDI schon erlaubt hat)
 if (localStorage.ausgang && midiMoeglich()) {
   (async () => {
