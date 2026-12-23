@@ -1,0 +1,29 @@
+# Nur für die Band: Anmeldeseite mit Cookie statt Basic Auth (anmelden.php), keine Suchmaschinen (urheberrechtlich geschützte Titel)
+# @SCHLUESSEL@ und @PFAD@ setzt deploy.sh ein. Ohne gültiges Cookie geht jede Anfrage per 302 zur Anmeldeseite.
+# Bewusst kein 401/403: Der InterNetX-Server sperrt eine Adresse nach wenigen Fehlern (fail2ban), das träfe die Band.
+RewriteEngine On
+RewriteCond %{HTTP_COOKIE} !(^|;\s*)__Secure-schlagerparty=@SCHLUESSEL@(;|$)
+RewriteCond %{REQUEST_URI} !^@PFAD@(icons/[a-z0-9-]+\.(png|svg)|favicon\.ico|anmelden\.php)$
+RewriteRule ^ @PFAD@anmelden.php?zurueck=%{REQUEST_URI} [R=302,L]
+
+SetEnvIf Cookie "(^|;\s*)__Secure-schlagerparty=@SCHLUESSEL@(;|$)" ANGEMELDET
+DirectoryIndex index.html
+
+<Files ".ht*">
+  Require all denied
+</Files>
+
+AddType application/manifest+json .webmanifest
+AddType audio/midi .mid
+AddType "text/plain; charset=utf-8" .txt .cho .lrc
+
+<IfModule mod_headers.c>
+  Header set X-Robots-Tag "noindex, nofollow"
+  <FilesMatch "\.(html|js|css|json|webmanifest)$">
+    Header set Cache-Control "no-cache"
+  </FilesMatch>
+  # Jeder Besuch verlängert die Anmeldung um ein Jahr
+  <Files "index.html">
+    Header set Set-Cookie "__Secure-schlagerparty=@SCHLUESSEL@; Max-Age=31536000; Path=@PFAD@; Secure; HttpOnly; SameSite=Lax" env=ANGEMELDET
+  </Files>
+</IfModule>

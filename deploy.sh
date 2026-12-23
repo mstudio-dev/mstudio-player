@@ -2,15 +2,19 @@
 # Lädt den MSTUDiO-Player per rsync/SSH auf einen Webspace (Ziel steht in deploy.env, Vorlage: deploy.env.beispiel).
 #   ./deploy.sh          → Probelauf, zeigt nur, was übertragen würde
 #   ./deploy.sh --live   → wirklich hochladen
+#   ./deploy.sh --test   → in den Testordner daneben (<Ziel>-test), sonst genau wie --live
+# Zugang: Anmeldeseite mit Cookie (server/anmelden.php, server/htaccess-anmeldung), kein Basic Auth
 # Vorher: mappe/ mit den Probentiteln (.mid/.mp3 + gleichnamige .txt/.cho/.lrc) und uebung/ mit den MP3s füllen.
-# Passwort ändern: htpasswd -c .htpasswd band   (oder: printf 'band:%s\n' "$(openssl passwd -apr1)" > .htpasswd)
+# Jede Band hat ihre eigene Passwortdatei: .htpasswd-schlagerparty (hier), .htpasswd-zechpreller (werkzeuge/zechpreller_*.sh).
+# Passwort ändern: printf 'band:%s\n' "$(openssl passwd -apr1)" > .htpasswd-schlagerparty, danach hochladen
 set -euo pipefail
 cd "$(dirname "$0")"
 
 [[ -f deploy.env ]] || { echo "Fehlt: deploy.env (Vorlage: deploy.env.beispiel)"; exit 1; }
 source deploy.env
 
-[[ -f .htpasswd ]] || { echo "Fehlt: .htpasswd (Zugang für die Band, siehe Kopf dieses Skripts)"; exit 1; }
+ZUGANG=.htpasswd-schlagerparty
+[[ -f $ZUGANG ]] || { echo "Fehlt: $ZUGANG (Zugang für die Band, siehe Kopf dieses Skripts)"; exit 1; }
 # mappe/ und uebung/ sind nicht im Git-Repo; leer hochladen würde sie auf dem Server löschen (--delete)
 for d in mappe uebung; do
   ls "$d" 2>/dev/null | grep -qiE '\.(mid|midi|kar|mp3)$' || { echo "Fehlt oder leer: $d/ (Inhalte aus dem Schlagerparty-Repo, siehe README)"; exit 1; }
@@ -69,14 +73,28 @@ python3 werkzeuge/anleitung.py
 
 DRY="--dry-run"
 [[ "${1:-}" == "--live" ]] && DRY=""
+EXTRA=()
+if [[ "${1:-}" == "--test" ]]; then
+  DRY=""
+  EXTRA=(--copy-dest="$DEST") # Gleiches kopiert der Server selbst aus der Live-Seite
+  DEST="$DEST-test"
+  URL="${URL%/}-test/"
+fi
+PFAD="/$(cut -d/ -f4- <<<"$URL")"
+# gleiche Rechnung in server/anmelden.php; neues Passwort = neuer Schlüssel = alle abgemeldet
+SCHLUESSEL=$(printf 'mstudio-anmeldung\n%s' "$(cat "$ZUGANG")" | sha256sum | cut -d' ' -f1)
+sed -e "s#@PFAD@#$PFAD#g" -e "s#@SCHLUESSEL@#$SCHLUESSEL#g" server/htaccess-anmeldung > .htaccess.tmp
+# Sperre zuerst (Anmeldeseite vor .htaccess, die dorthin leitet), dann die Inhalte
+[[ "${1:-}" == "--test" ]] && $SSH "$REMOTE" "mkdir -p '$DEST'"
+rsync -tvz $DRY --chmod=F644 -e "$SSH" server/anmelden.php "$REMOTE:$DEST/"
+rsync -tvz $DRY --chmod=F644 -e "$SSH" "$ZUGANG" "$REMOTE:$DEST/.htpasswd"
+rsync -tvz $DRY --chmod=F644 -e "$SSH" .htaccess.tmp "$REMOTE:$DEST/.htaccess"
 
-rsync -rtvz $DRY --delete --chmod=D755,F644 -e "$SSH" \
+rsync -rtvz $DRY "${EXTRA[@]}" --delete --chmod=D755,F644 -e "$SSH" \
   --include='/index.html' --include='/app.css' --include='/sw.js' --include='/manifest.webmanifest' --include='/favicon.ico' \
   --include='/js/***' --include='/vendor/***' --include='/icons/***' --include='/mappe/***' --include='/uebung/***' \
-  --include='/band.php' --include='/anleitung.html' --include='/.htpasswd' --exclude='*' \
+  --include='/band.php' --include='/anleitung.html' --exclude='*' \
   ./ "$REMOTE:$DEST/"
-sed "s#@DEST@#$DEST#" server/htaccess > .htaccess.tmp
-rsync -tvz $DRY --chmod=F644 -e "$SSH" .htaccess.tmp "$REMOTE:$DEST/.htaccess"
 rm -f .htaccess.tmp
 
 if [[ -n "$DRY" ]]; then echo; echo "Probelauf – nichts übertragen. Zum Hochladen: ./deploy.sh --live"; fi

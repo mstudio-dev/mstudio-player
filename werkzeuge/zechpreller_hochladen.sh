@@ -2,19 +2,19 @@
 # Lädt paket/zechpreller/ (aus werkzeuge/zechpreller.py) per tar über SSH hoch. Braucht kein rsync, läuft auch in Git Bash unter Windows.
 #   werkzeuge/zechpreller_hochladen.sh          → App und Titel (gut 20 MB)
 #   werkzeuge/zechpreller_hochladen.sh --mp3    → dazu neue und geänderte Aufnahmen (beim ersten Mal ca. 600 MB, fortsetzbar)
-# Ziel steht in deploy-zechpreller.env (REMOTE, PORT, KEY, DEST, URL), anderes Ziel: ZIEL=deploy-zechpreller-kas.env davorsetzen. Zugang für die Band in .htpasswd.
+# Ziel steht in deploy-zechpreller.env (REMOTE, PORT, KEY, DEST, URL), anderes Ziel: ZIEL=deploy-zechpreller-kas.env davorsetzen. Zugang für die Band in .htpasswd-zechpreller.
 set -euo pipefail
 cd "$(dirname "$0")/.."
 source "${ZIEL:-deploy-zechpreller.env}"
 P=paket/zechpreller
-[[ -f .htpasswd && -f $P/mappe/mappe.json ]] || { echo "Fehlt: .htpasswd oder $P (werkzeuge/zechpreller.py)"; exit 1; }
+[[ -f .htpasswd-zechpreller && -f $P/mappe/mappe.json ]] || { echo "Fehlt: .htpasswd-zechpreller (werkzeuge/zechpreller_passwort.sh) oder $P (werkzeuge/zechpreller.py)"; exit 1; }
 fern() { ssh -i "$KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o LogLevel=ERROR -p "$PORT" "$REMOTE" "$@"; }
 packe() { tar --mode='u=rwX,go=rX' -C "$1" -cf - "${@:2}"; }
 
 # 1. Passwortschutz zuerst, und nur weiter, wenn er greift
 tmp=$(mktemp -d); trap 'rm -rf "$tmp"' EXIT
 sed -e "s#@DEST@#$DEST#" -e 's/AuthName "Schlagerparty"/AuthName "Zechpreller"/' server/htaccess | tr -d '\r' > "$tmp/.htaccess"; printf '\nDirectoryIndex index.html\n' >> "$tmp/.htaccess"
-tr -d '\r' < .htpasswd > "$tmp/.htpasswd"
+tr -d '\r' < .htpasswd-zechpreller > "$tmp/.htpasswd"
 packe "$tmp" .htpasswd .htaccess | fern "tar -C '$DEST' -xf -"
 for pfad in "" index.html mappe/mappe.json aufnahmen/x.mp3; do
   code=$(curl -s -o /dev/null --max-time 20 -w '%{http_code}' "$URL$pfad")

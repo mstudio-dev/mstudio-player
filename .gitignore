@@ -1,5 +1,5 @@
 # Zugangsdaten (Passwort-Hash nur lokal und auf dem Server)
-.htpasswd
+.htpasswd*
 
 # Inhalte der Band: kommen aus dem Schlagerparty-Repo, urheberrechtlich geschützt
 uebung/
