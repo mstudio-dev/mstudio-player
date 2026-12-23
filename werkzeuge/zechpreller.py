@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Baut den kompletten Webordner für player.zechpreller-dieband.de in paket/zechpreller/.
+"""Baut den kompletten Webordner für player.website-testdomain.de (All-Inkl) in paket/zechpreller/.
 
 Aufruf:  python3 werkzeuge/zechpreller.py <Pfad zum Repo zechpreller-evs>      (Windows: py statt python3)
 

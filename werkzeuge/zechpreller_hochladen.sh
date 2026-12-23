@@ -2,10 +2,10 @@
 # Lädt paket/zechpreller/ (aus werkzeuge/zechpreller.py) per tar über SSH hoch. Braucht kein rsync, läuft auch in Git Bash unter Windows.
 #   werkzeuge/zechpreller_hochladen.sh          → App und Titel (gut 20 MB)
 #   werkzeuge/zechpreller_hochladen.sh --mp3    → dazu neue und geänderte Aufnahmen (beim ersten Mal ca. 600 MB, fortsetzbar)
-# Ziel steht in deploy-zechpreller.env (REMOTE, PORT, KEY, DEST, URL), anderes Ziel: ZIEL=deploy-zechpreller-kas.env davorsetzen. Zugang für die Band in .htpasswd-zechpreller.
+# Ziel (All-Inkl) steht in deploy-zechpreller-kas.env (REMOTE, PORT, KEY, DEST, URL), anderes Ziel: ZIEL=<Datei> davorsetzen. Zugang für die Band in .htpasswd-zechpreller.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-source "${ZIEL:-deploy-zechpreller.env}"
+source "${ZIEL:-deploy-zechpreller-kas.env}"
 P=paket/zechpreller
 [[ -f .htpasswd-zechpreller && -f $P/mappe/mappe.json ]] || { echo "Fehlt: .htpasswd-zechpreller (werkzeuge/zechpreller_passwort.sh) oder $P (werkzeuge/zechpreller.py)"; exit 1; }
 fern() { ssh -i "$KEY" -o IdentitiesOnly=yes -o BatchMode=yes -o ConnectTimeout=15 -o ServerAliveInterval=15 -o LogLevel=ERROR -p "$PORT" "$REMOTE" "$@"; }
