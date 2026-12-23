@@ -405,8 +405,7 @@ function zeigePlay() {
 
 function zeigeKnoepfe() {
   const i = aktStelle();
-  for (const id of ['b-play', 'b-stopp', 'pos', 'b-text', 'b-reset']) $(id).disabled = !akt || folgt();
-  $('b-zurueck').disabled = (i <= 0 && !akt) || folgt();
+  for (const id of ['b-zurueck', 'b-play', 'b-stopp', 'pos', 'b-text', 'b-reset']) $(id).disabled = !akt || folgt();
   $('b-vor').disabled = i < 0 || i >= titelFolge().length - 1 || folgt();
 }
 
@@ -817,15 +816,10 @@ $('dateien').onchange = async (e) => { const f = [...e.target.files]; e.target.v
 $('b-ordnen').onclick = () => { gedrueckt($('b-ordnen'), $('b-ordnen').getAttribute('aria-pressed') !== 'true'); zeigeListe(); };
 
 $('b-play').onclick = playPause;
+// Zurück geht nur an den Titelanfang und spielt von dort weiter, falls er gerade läuft. Nie zum vorigen Titel: den in der Liste antippen
+$('b-zurueck').onclick = () => springeZu(0);
 $('b-stopp').onclick = () => { if (folgt()) return; player.stopp(); gibBildschirmFrei(); zeigePlay(); zeigeZeit(); };
 $('b-vor').onclick = () => wechsle(1);
-// Wie am CD-Spieler: erst an den Titelanfang (angehalten), erst von dort zum vorigen Titel
-$('b-zurueck').onclick = () => {
-  if (folgt()) return;
-  if (akt && (player.spielt || player.zeit() > 1)) {
-    player.stopp(); gibBildschirmFrei(); zeigePlay(); zeigeZeit(); zeigeKnoepfe();
-  } else wechsle(-1);
-};
 
 $('pos').oninput = () => { zieht = true; zeigeZeit(); };
 $('pos').onchange = () => { zieht = false; springeZu(Number($('pos').value)); };
